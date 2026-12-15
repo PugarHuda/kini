@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kini: articles that know when they stop being true</title>
+<meta name="description" content="Read Kini articles with their claims checked live against gno.land.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%2314213a'/><path d='M8 17l5 5 11-12' fill='none' stroke='%23fff' stroke-width='4'/></svg>">
+<style>
+:root{--paper:#f4f6f9;--sheet:#fff;--ink:#14213a;--soft:#5a6780;--rule:#d5dce6;--pen:#c8102e;--ok:#0b6e4f;--old:#8a5a00;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--paper:#0e1524;--sheet:#152035;--ink:#e8edf6;--soft:#9aa8c0;--rule:#2a3852;--pen:#ff6b7f;--ok:#4fd1a1;--old:#e3b25a;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:1.0625rem/1.6 ui-sans-serif,system-ui,"Segoe UI",Roboto,sans-serif}
+a{color:inherit;text-underline-offset:.18em}
+a:focus-visible{outline:3px solid var(--ok);outline-offset:3px;border-radius:2px}
+header,main,footer{max-width:46rem;margin:auto;padding:0 1.25rem}
+header{display:flex;flex-wrap:wrap;gap:.25rem 1rem;align-items:baseline;padding-top:1.5rem}
+header a{font:700 1.5rem/1 Charter,"Bitstream Charter","Sitka Text",Cambria,serif;text-decoration:none}
+header p{margin:0;color:var(--soft);flex:1}
+#net{font-size:.875rem;color:var(--soft);font-variant-numeric:tabular-nums}
+main{background:var(--sheet);border:1px solid var(--rule);border-radius:4px;margin-top:1.25rem;padding:clamp(1.25rem,5vw,3rem);min-height:24rem}
+h1{font:700 clamp(1.8rem,6vw,2.6rem)/1.15 Charter,"Bitstream Charter","Sitka Text",Cambria,serif;margin:0 0 1.25rem;text-wrap:balance}
+h2{font:700 1.3rem/1.3 Charter,"Bitstream Charter","Sitka Text",Cambria,serif;margin:0}
+.meta,.note{color:var(--soft);font-size:.9375rem;margin:.25rem 0 0;overflow-wrap:anywhere}
+ul,ol{list-style:none;margin:0;padding:0}
+.list li{padding:1.1rem 0;border-top:1px solid var(--rule)}
+.claims{margin-top:2rem}
+.claims li{display:grid;grid-template-columns:8.5rem 1fr;gap:.25rem 1.25rem;padding:1.25rem 0;border-top:1px solid var(--rule)}
+.claims p{margin:0}
+.said{font:1.35rem/1.45 Charter,"Bitstream Charter","Sitka Text",Cambria,serif}
+h1,h2,.said{font-variant-numeric:lining-nums}
+.mark{font-weight:700;font-size:.9375rem;padding-top:.35rem;color:var(--soft)}
+.true .mark{color:var(--ok)}.false .mark{color:var(--pen)}.stale .mark{color:var(--old)}
+del{text-decoration:none;background:linear-gradient(var(--pen),var(--pen)) 0 55%/100% .14em no-repeat}
+ins{color:var(--pen);text-decoration:none;font-style:italic}
+.fresh del{animation:strike .5s ease-out}.fresh ins{animation:show .4s .4s backwards}
+@keyframes strike{from{background-size:0 .14em}}@keyframes show{from{opacity:0}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+@media(max-width:34rem){.claims li{grid-template-columns:1fr}}
+footer{color:var(--soft);font-size:.9375rem;padding-block:1.25rem 3rem}
+</style>
+<header><a href="#">Kini</a><p>Articles that know when they stop being true</p><span id="net" role="status"></span></header>
+<main id="page"><p>Reading the chain…</p></main>
+<footer>Read straight from a public gno.land node, every 5 seconds. There is no server behind this page. <a id="source">Open on gno.land</a></footer>
+<script type="module">
+const REALM = '/r/nym-kiniapp001/kini/v0'
+const NETS = {
+  main: { name: 'mainnet', rpc: 'https://rpc.gno.land', web: 'https://gno.land' },
+  onyx: { name: 'Onyx testnet', rpc: 'https://rpc.onyx.testnets.gno.land', web: 'https://onyx.testnets.gno.land' },
+  local: { name: 'local chain', rpc: 'http://127.0.0.1:26657', web: 'http://127.0.0.1:8888' },
+}
+const DEFAULT_NET = 'onyx' // switch to main once the realms are live there
+const query = new URLSearchParams(location.search).get('net')
+const net = NETS[Object.hasOwn(NETS, query) ? query : DEFAULT_NET]
+const page = document.getElementById('page'), netLabel = document.getElementById('net')
+
+// el builds nodes with text only, so nothing from the chain is parsed as HTML.
+function el(tag, props, ...children) {
+  const node = Object.assign(document.createElement(tag), props)
+  node.append(...children.filter(c => c != null))
+  return node
+}
+
+async function read(path) {
+  const data = '0x' + [...new TextEncoder().encode(`gno.land${REALM}:${path}`)].map(b => b.toString(16).padStart(2, '0')).join('')
+  const res = await fetch(`${net.rpc}/abci_query?path=%22vm/qrender%22&data=${data}`, { signal: AbortSignal.timeout(15000) })
+  if (!res.ok) throw new Error(`the node answered ${res.status}`)
+  const out = (await res.json()).result?.response?.ResponseBase
+  if (!out?.Data) throw new Error(`Kini is not available on the ${net.name} yet`)
+  return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(out.Data), c => c.charCodeAt(0))))
+}
+
+const KIND = { 'TRUE': ['true', '✓ True'], 'NO LONGER TRUE': ['false', '✗ No longer true'], 'STALE': ['stale', '◷ Stale'], 'NO DATA': ['none', '? No data'] }
+const OPS = { 'is': 'is', 'is-not': 'is not', 'at-least': 'is at least', 'at-most': 'is at most' }
+
+function link(href, text) {
+  const ok = /^(https?:\/\/|\/(?!\/))/.test(href)
+  return ok ? el('a', { href: href[0] === '/' ? net.web + href : href }, text) : text
+}
+
+// prose shows paragraphs and [links](url). Other Markdown stays as plain text;
+// the gno.land page renders it in full.
+function prose(body) {
+  return body.split(/\n\s*\n/).map(text => {
+    const p = el('p', {})
+    let at = 0
+    for (const m of text.matchAll(/\[([^\]]+)\]\(([^)\s]+)\)/g)) {
+      p.append(text.slice(at, m.index), link(m[2], m[1]))
+      at = m.index + m[0].length
+    }
+    p.append(text.slice(at))
+    return p
+  })
+}
+
+// said corrects the sentence the way an editor would: the old value is struck
+// out and the live one is written beside it.
+function said(c) {
+  const p = el('p', { className: 'said' })
+  const at = c.status === 'NO LONGER TRUE' && c.op === 'is' ? c.text.lastIndexOf(c.want) : -1
+  if (at < 0) p.append(c.text)
+  else p.append(c.text.slice(0, at), el('del', {}, c.want), ' ', el('ins', {}, c.now), c.text.slice(at + c.want.length))
+  return p
+}
+
+function claimRow(c, before) {
+  const [kind, label] = KIND[c.status] ?? KIND['NO DATA']
+  const fact = c.fact.slice(c.fact.indexOf(':') + 1)
+  const now = c.now === undefined ? 'Nothing has been reported yet.' : `Now ${c.now}, reported at block ${c.reported}.`
+  return el('li', { className: kind + (before && before !== c.status ? ' fresh' : '') },
+    el('p', { className: 'mark' }, label),
+    el('div', {}, said(c), el('p', { className: 'note' }, `Holds while `,
+      c.factID ? link(`${REALM}:f/${c.factID}`, fact) : fact, ` ${OPS[c.op] ?? c.op} ${c.want}. ${now}`)))
+}
+
+function tally(claims) {
+  if (!claims.length) return 'No claims yet'
+  const n = {}
+  for (const c of claims) n[c.status] = (n[c.status] ?? 0) + 1
+  return Object.keys(KIND).filter(k => n[k]).map(k => `${n[k]} ${k.toLowerCase()}`).join(', ')
+}
+
+let shown = '', last = {}, timer = 0
+
+async function draw() {
+  clearTimeout(timer)
+  const id = /^#(\d+)$/.exec(location.hash)?.[1] ?? ''
+  const path = id ? `json/${id}` : 'json'
+  document.getElementById('source').href = net.web + REALM + (id ? `:a/${id}` : '')
+  try {
+    const data = await read(path)
+    if (id !== (/^#(\d+)$/.exec(location.hash)?.[1] ?? '')) return // moved on while loading
+    const text = JSON.stringify(id ? data : data.articles)
+    if (path + text !== shown) {
+      page.replaceChildren(...(id ? article(data) : index(data.articles)))
+      shown = path + text
+    }
+    netLabel.textContent = `Live from ${net.name}`
+  } catch (err) {
+    netLabel.textContent = 'Not connected'
+    if (!shown.startsWith(path)) page.replaceChildren(el('h1', {}, 'Cannot read the chain'), el('p', {}, `${err.message}. This page tries again by itself.`))
+  }
+  clearTimeout(timer)
+  timer = setTimeout(draw, 5000)
+}
+
+function index(articles) {
+  document.title = 'Kini: articles that know when they stop being true'
+  if (!articles.length) return [el('h1', {}, 'No articles yet'), el('p', {}, link(`${REALM}:new`, 'Write the first one'))]
+  return [el('h1', {}, 'Read it while it is true'), el('ul', { className: 'list' }, ...articles.map(a =>
+    el('li', {}, el('h2', {}, el('a', { href: `#${a.id}` }, a.title)), el('p', { className: 'meta' }, tally(a.claims)))))]
+}
+
+function article(a) {
+  if (!a) return [el('h1', {}, 'No such article'), el('p', {}, el('a', { href: '#' }, 'See all articles'))]
+  const before = last.id === a.id ? last.status : {}
+  last = { id: a.id, status: Object.fromEntries(a.claims.map(c => [c.n, c.status])) }
+  document.title = `${a.title} · Kini`
+  return [el('h1', {}, a.title), ...prose(a.body),
+    el('ol', { className: 'claims' }, ...a.claims.map(c => claimRow(c, before[c.n]))),
+    el('p', { className: 'meta' }, `Revision ${a.revision}, by ${a.author}`)]
+}
+
+addEventListener('hashchange', () => { scrollTo(0, 0); draw() })
+draw()
+</script>
+</html>

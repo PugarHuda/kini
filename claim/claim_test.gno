@@ -1,0 +1,63 @@
+package claim
+
+import "testing"
+
+func TestEvaluate(t *testing.T) {
+	tests := []struct {
+		name, value, op, want string
+		age, maxAge           int64
+		status                Status
+	}{
+		{"equal number", "25000", Is, "25000", 0, 0, True},
+		{"equal number, other spelling", "25000.0", Is, "25000", 0, 0, True},
+		{"changed number", "30000", Is, "25000", 0, 0, False},
+		{"equal text", "open", Is, "open", 0, 0, True},
+		{"different text", "closed", Is, "open", 0, 0, False},
+		{"is not", "closed", IsNot, "open", 0, 0, True},
+		{"is not, but is", "open", IsNot, "open", 0, 0, False},
+		{"at least, above", "17", AtLeast, "15", 0, 0, True},
+		{"at least, equal", "15", AtLeast, "15", 0, 0, True},
+		{"at least, below", "9", AtLeast, "15", 0, 0, False},
+		{"at most, below", "9", AtMost, "15", 0, 0, True},
+		{"at most, above", "17", AtMost, "15", 0, 0, False},
+		{"text where a number is needed", "many", AtLeast, "15", 0, 0, NoData},
+		{"unknown operator", "1", "roughly", "1", 0, 0, NoData},
+		{"at the age limit", "1", Is, "1", 100, 100, True},
+		{"past the age limit", "1", Is, "1", 101, 100, Stale},
+		{"stale wins over a mismatch", "2", Is, "1", 101, 100, Stale},
+	}
+	for _, tt := range tests {
+		if got := Evaluate(tt.value, tt.op, tt.want, tt.age, tt.maxAge); got != tt.status {
+			t.Errorf("%s: got %s, want %s", tt.name, got, tt.status)
+		}
+	}
+}
+
+func TestCompare(t *testing.T) {
+	tests := []struct {
+		a, b string
+		cmp  int
+		ok   bool
+	}{
+		{"10", "9", 1, true}, // not text order
+		{"-10", "-9", -1, true},
+		{"-1", "1", -1, true},
+		{"-0", "0", 0, true},
+		{"007", "7", 0, true},
+		{"1.5", "1.25", 1, true},
+		{"0.1", "0.10", 0, true},
+		{"99999999999999999999999999", "99999999999999999999999998", 1, true}, // beyond int64
+		{"", "1", 0, false},
+		{"-", "1", 0, false},
+		{"1.", "1", 0, false},
+		{".5", "1", 0, false},
+		{"1e3", "1000", 0, false},
+		{"1,000", "1000", 0, false},
+	}
+	for _, tt := range tests {
+		cmp, ok := Compare(tt.a, tt.b)
+		if cmp != tt.cmp || ok != tt.ok {
+			t.Errorf("Compare(%q, %q) = %d, %v", tt.a, tt.b, cmp, ok)
+		}
+	}
+}
