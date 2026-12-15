@@ -10,7 +10,7 @@ Kini ("now" in Indonesian) ties the claims in an article to data that gno.land r
 
 ## Try it
 
-Status on 16 December 2026: the code is tested on a local chain and not deployed to a public network yet. The links below start working after the testnet and mainnet deployments.
+Live on the Onyx testnet since 16 December 2026. The mainnet link starts working after the mainnet deployment.
 
 | | Link |
 |---|---|
