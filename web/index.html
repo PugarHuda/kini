@@ -132,7 +132,7 @@ const KIND = { 'TRUE': ['true', '✓ True'], 'NO LONGER TRUE': ['false', '✗ No
 const OPS = { 'is': 'is', 'is-not': 'is not', 'at-least': 'is at least', 'at-most': 'is at most', 'within': 'is between' }
 const realmOf = key => key.slice(0, key.indexOf(':')).replace('gno.land', '')
 const nameOf = key => key.slice(key.indexOf(':') + 1)
-const range = want => want.replace('..', ' and ')
+const range = want => want.replace('..', ` ${tr('and')} `)
 
 function link(href, text) {
   const ok = /^(https?:\/\/|\/(?!\/))/.test(href), here = href.startsWith(`${REALM}:a/`) && href.slice(REALM.length + 3)
@@ -152,11 +152,11 @@ function prose(body, live = [], claims = []) {
   return body.split(/\n\s*\n/).flatMap(text => {
     const p = el('p', {}), broken = []
     let at = 0
-    for (const m of text.matchAll(/\[([^\]]+)\]\(([^)\s]+)\)|\*\*\{\{([^{}]+)\}\}\*\*|\{\{([^{}]+)\}\}|\*\*([^*]+)\*\*|\[claim (\d+)\]/g)) {
-      const n = Number(m[6])
-      if (m[6] && status.get(n) !== 'TRUE') broken.push(say('claim {0} is {1}', n, tr((status.get(n) ?? 'removed').toLowerCase())))
-      p.append(text.slice(at, m.index), m[6] ? el('a', { className: 'cite', href: `#c-${n}`, onclick: e => { e.preventDefault(); document.getElementById(`c-${n}`)?.scrollIntoView() } }, `claim ${n}`)
-        : m[1] ? link(m[2], m[1]) : m[5] ? el('strong', {}, m[5]) : m[3] ? el('strong', {}, value(m[3])) : value(m[4]))
+    for (const m of text.matchAll(/\[([^\]]+)\]\(([^)\s]+)\)|\{\{([^{}]+)\}\}|\*\*([^*]+)\*\*|\[claim (\d+)\]/g)) {
+      const n = Number(m[5])
+      if (m[5] && status.get(n) !== 'TRUE') broken.push(say('claim {0} is {1}', n, tr((status.get(n) ?? 'removed').toLowerCase())))
+      p.append(text.slice(at, m.index), m[5] ? el('a', { className: 'cite', href: `#c-${n}`, onclick: e => { e.preventDefault(); document.getElementById(`c-${n}`)?.scrollIntoView() } }, `claim ${n}`)
+        : m[1] ? link(m[2], m[1]) : m[4] ? el('strong', {}, ...m[4].split(/\{\{([^{}]+)\}\}/).map((part, i) => i % 2 ? value(part) : part)) : value(m[3]))
       at = m.index + m[0].length
     }
     p.append(text.slice(at))
@@ -196,10 +196,11 @@ function claimRow(c, before) {
   const now = c.now === undefined ? tr('Nothing has been reported yet.') : say('Now {0}, reported at block {1}.', c.now, c.reported)
   return row(el('p', { className: 'note' }, `${tr('Holds while')} `,
     c.factID ? el('a', { href: `#f/${c.factID}` }, nameOf(c.fact)) : nameOf(c.fact), ` ${tr(OPS[c.op] ?? c.op)} ${c.wantFact ? `${nameOf(c.wantFact)} (${c.want || 'not reported'})` : c.op === 'within' ? range(c.want) : c.want}. ${now}`,
-    c.left ? ` ${say('Goes stale in {0} blocks.', c.left)}` : ''), c.note && el('p', { className: 'note' }, `${tr('Why it changed:')} ${c.note}`), since(c), again(c.fact))
+    c.left ? ` ${say('Goes stale in {0} blocks.', c.left)}` : ''), c.note && el('p', { className: 'note' }, `${tr('Why it changed:')} ${c.note}`), since(c), c.since && again(c.fact))
 }
 
 function since(c) {
+  if (c.since === undefined) return null // a look at the past
   const text = c.status === 'TRUE' ? say(c.since === c.added ? 'True since block {0}, when it was written.' : 'True since block {0}.', c.since)
     : c.status === 'NO LONGER TRUE' ? c.since > c.added ? say('It stopped being true at block {0}, {1} blocks after it was written.', c.since, c.since - c.added) : tr('It was already wrong when it was written.') : ''
   return text && el('p', { className: 'note' }, text)
@@ -496,9 +497,9 @@ function diff(a, b) {
 }
 
 const DID = {
-  Publish: a => `Published “${a[0]}”`, PublishWithClaim: a => `Published “${a[0]}” with the claim “${a[2]}”`, Edit: a => 'Changed the text',
-  AddClaim: a => `Added the claim “${a[1]}”`, AddDeadline: a => `Added the deadline “${a[1]}”`, AddConclusion: a => `Added the conclusion “${a[1]}”`,
-  RemoveClaim: a => `Removed claim ${a[1]}`,
+  Publish: a => say('Published “{0}”', a[0]), PublishWithClaim: a => say('Published “{0}”', a[0]), Edit: () => tr('Changed the text'),
+  AddClaim: a => say('Added the claim “{0}”', a[1]), AddDeadline: a => say('Added the deadline “{0}”', a[1]), AddConclusion: a => say('Added the conclusion “{0}”', a[1]),
+  RemoveClaim: a => say('Removed claim {0}', a[1]),
 }
 
 function changes({ id, entries, revision, body: current }) {

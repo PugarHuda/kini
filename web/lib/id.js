@@ -72,6 +72,8 @@ export default {
   'Add a deadline': 'Tambah tenggat', 'Add the deadline': 'Tambahkan tenggat', 'What is true until then': 'Yang benar sampai saat itu', 'Until, such as 2026-12-31T23:59:59Z': 'Sampai, misalnya 2026-12-31T23:59:59Z',
   'Remove a claim': 'Hapus klaim', 'Remove it': 'Hapus', 'Claim': 'Klaim', 'Let somebody else edit': 'Izinkan orang lain menyunting', 'Save': 'Simpan', 'Their address': 'Alamatnya', 'They may edit': 'Boleh menyunting', 'yes': 'ya', 'no, not any more': 'tidak lagi', 'Back to the article': 'Kembali ke artikel',
   // history
+  'Published “{0}”': 'Menerbitkan “{0}”', 'Changed the text': 'Mengubah teks', 'Added the claim “{0}”': 'Menambah klaim “{0}”', 'Added the deadline “{0}”': 'Menambah tenggat “{0}”',
+  'Added the conclusion “{0}”': 'Menambah kesimpulan “{0}”', 'Removed claim {0}': 'Menghapus klaim {0}', 'and': 'dan',
   'History of article {0}': 'Riwayat artikel {0}', 'Every change Kini announced, read from the transactions themselves, with the text of each version when the call can be read.': 'Setiap perubahan yang diumumkan Kini, dibaca dari transaksinya sendiri, dengan teks tiap versi kalau panggilannya bisa dibaca.',
   'Changed by a script or another realm': 'Diubah oleh skrip atau realm lain', 'Revision {0}, block {1}': 'Revisi {0}, blok {1}', 'What changed cannot be read here.': 'Isi perubahannya tidak bisa dibaca di sini.',
   'Revisions {0} are not in the index yet, or were missed.': 'Revisi {0} belum ada di indeks, atau terlewat.', 'The newest text found here differs from the text on chain.': 'Teks terbaru di sini berbeda dengan teks di chain.', 'Nothing found. The index may be behind the chain.': 'Tidak ada yang ditemukan. Indeks mungkin tertinggal dari chain.',
