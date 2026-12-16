@@ -10,9 +10,9 @@ Kini ("now" in Indonesian) ties the claims in an article to data that gno.land r
 
 ## Try it
 
-Live on the Onyx testnet since 16 December 2026. The mainnet link starts working after the mainnet deployment.
+Live on the Onyx testnet since 16 December 2026. The packages for mainnet were sent the same evening; the mainnet link works once the approver of the chain has enabled them.
 
-On the testnet, `v0` to `v4` are earlier versions and `v5` is this code, byte for byte except for the paths. Mainnet will use `v0` for this code.
+On the testnet, `v0` to `v4` are earlier versions and `v5` is this code, the same except for the paths. Mainnet will use `v0` for this code.
 
 | | Link |
 |---|---|
@@ -226,7 +226,7 @@ Measured on the testnet, where gas costs 1 ugnot per 1000 and the whole fee aske
 | Refresh one GnoSwap fact | 16 to 26 million |
 | A Lamplighter run of the lamp | about 20 million |
 | A conclusion on five claims | about 14 million |
-| Deploying all fourteen packages and the sample articles | COST |
+| Deploying all fourteen packages and the sample articles | about 45 GNOT in fees and storage |
 
 ## Develop
 

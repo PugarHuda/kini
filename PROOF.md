@@ -1,38 +1,62 @@
 # Proof
 
-Every claim in the README that something works on chain, with the transaction that shows it. All of these are on the Onyx testnet (`onyx-1`), where the code ran before mainnet. Look a hash up in any Onyx explorer, or read the realm pages linked below.
+Every claim in the README that something works on chain, with the transaction that shows it. These are on the Onyx testnet (`onyx-1`). Unless it says otherwise they ran on `v5`, which is the code of mainnet `v0` except for the paths.
 
-Failed transactions are not kept by the index, so the refusals are described, and anyone can repeat them with the buttons on https://kini-live.vercel.app.
+Failed transactions are not kept by the index, so refusals have no hash here. Anyone can repeat them.
+
+You do not have to trust this file: `npx github:PugarHuda/kini prove 8 --net onyx > proof.json` collects the transactions of an article, and `kini verify proof.json` rebuilds the hash of each block from them, offline.
 
 ## A claim changes in the same transaction as its data
 
 | What | Block | Transaction |
 |---|---|---|
-| The sandbox number set to 11: claim 8.1 turns NO LONGER TRUE and conclusion 8.2 UNSUPPORTED | 1895373 | `n2/fW27hofW7142yiAJIcqCkNh0DYgmzgMJeDPsnnuk=` |
-| Set back to 7: both hold again | 1895381 | `ZrMTR7QPJjw6JkMT0QEcRfCD/ehWzPhJX5TJ2dVovP0=` |
+| The sandbox number set to 11: claim 8.1 turns NO LONGER TRUE, conclusion 8.2 UNSUPPORTED, and the paragraph that cites 8.1 is struck out | 1900943 | `cuvnCg4DdXIsGkgk3m26cCDy4jFXSa9nAk/15FvHfI4=` |
+| Set back to 7: all of it holds again | 1900945 | `7cxxqTpWhVGkNU35zOQ1X4vRCYLDxp6qz8yWvOIoLUQ=` |
 
-The article: https://onyx.testnets.gno.land/r/nym-kiniapp001/kini/v3:a/8
+To watch it without a wallet, open [article 8](https://kini-live.vercel.app/?net=onyx#8) and press Play, or read it as it stood in [block 1900943](https://onyx.testnets.gno.land/r/nym-kiniapp001/kini/v5:a/8?at=1900943).
 
 ## Coins paid when a claim became true (`pledge`)
 
 | What | Block | Transaction |
 |---|---|---|
-| 0.1 GNOT locked on claim 2.1, the coffee price | 1892570 | `dHjRyyGIuUO8Wmi4/t0FFPlw3M9s0lL0L1Fb3KmZhL8=` |
-| An early release was refused: "claim 2.1 does not hold: NO LONGER TRUE" | — | failed, not indexed |
-| Released once the claim held | 1892573 | `k3HvVmsij0E7Zrg7m87a7GIWXPtetvCmGWrOwCyiMnU=` |
-| 0.5 GNOT locked for the grant that pays itself, article 9, still open | 1895354 | `gH8FrFQjNa+fb7lhs/hQKpOYG71nZ65ofJ2SOGRbaac=` |
+| The coffee price raised to 30000 | 1901041 | `7fcLEMfV8Bom3cU4N4TAG4xUi/UbBrwVDRelYagaJ1Y=` |
+| 0.1 GNOT locked on claim 2.1, "A coffee costs 25000" | 1901042 | `UDTkTKm4nQkvOBuL0W3K4wG5YbucF23Ww9JIPgeLQTw=` |
+| An early release refused: "claim 2.1 does not hold: NO LONGER TRUE" | — | — |
+| The price back at 25000 | 1901044 | `MmToI/6JX57/fPnn3zMXnvk0xoHexxjxVG6mqFCeRZE=` |
+| Released | 1901045 | `53/eAx4Bqe81gNQT2u6H57u1u+rz/RypF52EG9UlyD0=` |
+| 0.5 GNOT locked for the grant that pays itself, article 9, still open | 1900907 | `YlyqFnL72JjvxlYIeuqERCF6VxlOJTSJoedfK4oiNDc=` |
 
-The pledges: https://onyx.testnets.gno.land/r/nym-kiniapp001/pledge/v3
+## A realm refuses to work while its own document is false (`office`)
 
-## Another team's bot refreshed a fact and was paid (`lamp`)
+With the price at 30000, between blocks 1901041 and 1901044, `office.Order` was refused: "claim 1.1 does not hold: NO LONGER TRUE".
+
+## A bonded report, a challenge and a decision (`witness`)
+
+| What | Block | Transaction |
+|---|---|---|
+| "The latest gno release on GitHub on 16 December 2026" is "v1.9.0", with a bond and one named judge | 1901036 | `T5sLU4a0dvANJs6GDbYzzaL8iUUuyV7Mpn3lc74PGRU=` |
+| Somebody else challenged it with the same bond | 1901037 | `56bGm7/isDmRzg9nyLQnEleGnsd9OYDAMsZcir/VfOg=` |
+| The challenger tried to decide it: "only a named judge can decide" | — | — |
+| The judge upheld it, and it became the fact `witness/v5:s-1` | 1901039 | `wSdKZTNow3PYuuajPdB4Svf5eyQrUzCG5u07YIhRSM0=` |
+
+All three wallets are ours, so this shows the mechanism, not a real dispute.
+
+## A fact from two others (`derive`)
+
+| What | Block | Transaction |
+|---|---|---|
+| The share of wrapped GNOT in the main GnoSwap pool defined | 1900927 | `0cPYfG6SXh3cO/YLVpUSbqt9vplg6NeU9uVbjrEKJZ0=` |
+| Worked out and recorded as `derive/v5:d-1` | 1900929 | `uYZGthTZkoHwG1KJrsengacnV8HyKFFJCPWNKoIbvFo=` |
+
+## Another team's bot refreshed a fact and was paid (`lamp`, on `v3`)
 
 | What | Block | Transaction |
 |---|---|---|
 | Lamplighter job 18 run by `g1wwry3knapmtxucw9lsq8skq6t6wv28u9mytldk`, which refreshed `wrapped-gnot` | 1892803 | `nsiuIVhaWRqKp8etgii77ef9bKlZdzrEWI42twGQxMY=` |
 
-Nobody on the Kini side sent anything. The bot skips runs that need more than about 24 million gas; the GnoSwap facts measured above that, so the mainnet lamp leaves them out.
+Nobody on the Kini side sent anything. The bot skips runs that need more than about 24 million gas. The GnoSwap facts measured above that, so the lamp leaves them out since then.
 
-## Three people report a number off chain, and the median wins (`panel`)
+## Three people report a number from outside the chain, and the median wins (`panel`, on `v3`)
 
 Panel 2, the stars of gnolang/gno on GitHub, with three members and a quorum of two:
 
@@ -42,21 +66,21 @@ Panel 2, the stars of gnolang/gno on GitHub, with three members and a quorum of 
 | `g1w7ml…7eel` | 1098 | 1895407 | `qjdIxsl1trMkyUjPpCaL+NkvC+MrNl3jQzlvBvPfHuE=` |
 | `g174g0…u974` | 99999, on purpose | 1895409 | `ULtG6OY3VybToOcYk1GypFKhNAeXH1EVZLcWHsx/oow=` |
 
-The fact `panel/v3:p-2` is 1098: one wrong member did not decide it. All three keys belong to the author, so this shows the mechanism, not independence.
+The fact is 1098: one wrong member did not decide it. All three keys belong to the author, so this shows the mechanism, not independence.
 
-## A bonded report became a fact (`witness`)
+## What two security reviews changed
 
-| What | Block | Transaction |
-|---|---|---|
-| Statement 1 posted with a bond | 1891283 | `YQSnBE41FhMZezLMBhGAoDtX++8WPc82URph/6vXzIA=` |
-| Nobody challenged it; settled and recorded | 1892543 | `gwLYHtFSjCI/kScZJRXKpgDfFZBrjeRXU+MdGa9T1zk=` |
+Both were done with AI before mainnet. They are not an independent audit.
 
-This ran on `witness/v1`. The newer version with drawn juries waits for the testnet's approval.
+| Found | Now |
+|---|---|
+| Removing a claim deep below a negated conclusion could make another one TRUE and release a pledge | "This conclusion does not hold" is never proven. See table 2 in [SPEC.md](SPEC.md) |
+| Whoever sent the transaction that drew a jury could repeat it until friends of theirs were drawn, because Gno gives a realm no unpredictable number | There is no drawn jury. The author names 1, 3 or 5 judges up front |
+| Two people working together could collect the fines of silent jurors | There are no fines |
+| A busy fact could make the pages of other people's articles too expensive for a node to answer: 533 billion gas at worst, against a limit of 3 billion | Pages read each history once: 1.6 billion at worst |
+| Three backticks in a line could hide a broken paragraph | Only real blocks of code are left alone, and a warning stands next to them |
+| An author could take back a statement that a judge had upheld, or a judge could decide too late | Both are refused |
+| Coins sent along with a call that takes none were stuck | Such calls refuse them |
+| Free wallets could bury a reader note, or push our facts off the list | Notes need a deposit, and facts can be asked for by realm |
 
-## A realm refuses to work while its own document is false (`office`)
-
-With the coffee price at 30000, `office.Order` failed with "claim 1.1 does not hold: NO LONGER TRUE". Failed transactions are not indexed; press "Raise the price to 30000", then "Order for the office" on the live reader to see it again.
-
-## What changed after these runs
-
-A security review before mainnet found that a negated conclusion could turn TRUE when a claim deep below it was removed, which could release a pledge. "This conclusion does not hold" is now never proven, the witness author can no longer retract a statement a judge upheld, decisions after the deadline are refused, and calls that take no coins refuse them. These fixes are in the mainnet code and its tests; the testnet `v3` realms predate them.
+`pledge` and `witness` are also tested with hundreds of random calls, and the balance is compared with what the realm owes after each one. We planted a bug in `witness` to see that this test notices.
