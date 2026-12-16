@@ -219,4 +219,4 @@ id=$(publish "How much of the wrapped GNOT sits in GnoSwap?" \
 No realm reports that percentage. The [derive realm](/r/nym-kiniapp001/derive/v0) works it out from two facts that other realms report, and refuses to do so when one of them is old. A claim can rest on it like on any other fact.
 
 This is not financial advice.")
-call kini AddClaim "$id" "Most wrapped GNOT is somewhere else" "$ns/derive/v0:d-$share" at-most 50 $slow
+call kini AddClaim "$id" "Most wrapped GNOT sits in this pool" "$ns/derive/v0:d-$share" at-least 50 $slow
