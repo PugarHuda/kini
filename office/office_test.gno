@@ -31,7 +31,7 @@ func TestOrdersStopWhenTheDocumentStopsBeingTrue(cur realm, t *testing.T) {
 
 func TestNobodyCanRewriteTheTerms(cur realm, t *testing.T) {
 	testing.SetRealm(testing.NewUserRealm(testutils.TestAddress("alice")))
-	uassert.AbortsWithMessage(t, cur, "only the author can change this article", func() { kini.RemoveClaim(cross(cur), terms, rule) })
+	uassert.AbortsWithMessage(t, cur, "only the author and the editors can change this article", func() { kini.RemoveClaim(cross(cur), terms, rule) })
 }
 
 func has(t *testing.T, want string) {

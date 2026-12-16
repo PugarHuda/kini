@@ -98,16 +98,17 @@ func Report(cur realm, id int, value string) string {
 	if len(fresh) < p.quorum {
 		return ""
 	}
-	out := median(fresh)
-	if !kini.RecordWithNote(cross(cur), "p-"+itoa(id), out, "median of "+itoa(len(fresh))+" reports") {
+	sorted := inOrder(fresh)
+	out := sorted[(len(sorted)-1)/2]
+	if !kini.RecordWithNote(cross(cur), "p-"+itoa(id), out, "median of "+itoa(len(fresh))+" reports from "+sorted[0]+" to "+sorted[len(sorted)-1]) {
 		panic("Kini refused the value")
 	}
 	return out
 }
 
-// median returns a value that somebody reported: the lower one of the middle two
-// if their number is even.
-func median(reports []report) string {
+// inOrder returns the reported values, lowest first. The median is the middle one,
+// or the lower of the middle two, so it is always a value somebody reported.
+func inOrder(reports []report) []string {
 	var sorted []string
 	for _, r := range reports {
 		i := 0
@@ -119,7 +120,7 @@ func median(reports []report) string {
 		}
 		sorted = append(sorted[:i], append([]string{r.value}, sorted[i:]...)...)
 	}
-	return sorted[(len(sorted)-1)/2]
+	return sorted
 }
 
 func (p *panel) has(a address) bool {

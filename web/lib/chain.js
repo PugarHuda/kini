@@ -1,14 +1,15 @@
 // Reads Kini through a public node. Used by everything in api/.
 const NETS = {
-  main: { v: 'v0', rpc: 'https://rpc.gno.land', web: 'https://gno.land' },
-  onyx: { v: 'v3', rpc: 'https://rpc.onyx.testnets.gno.land', web: 'https://onyx.testnets.gno.land' },
+  // index and from: where to read old transactions, and the block before Kini was deployed
+  main: { v: 'v0', rpc: 'https://rpc.gno.land', web: 'https://gno.land', index: 'https://indexer.gno.land/graphql/query', from: 0 },
+  onyx: { v: 'v3', rpc: 'https://rpc.onyx.testnets.gno.land', web: 'https://onyx.testnets.gno.land', index: 'https://indexer.onyx.testnets.gno.land/graphql/query', from: 1892400 },
 }
 const DEFAULT_NET = 'onyx' // switch to main once the realms are live there, also in index.html
 
 export const netNamed = name => NETS[Object.hasOwn(NETS, name ?? '') ? name : DEFAULT_NET]
 export const netOf = url => netNamed(url.searchParams.get('net'))
 
-export const realm = net => `/r/nym-kiniapp001/kini/${net.v}`
+export const realm = (net, name = 'kini') => `/r/nym-kiniapp001/${name}/${net.v}`
 
 // id returns a positive whole number from the query, or 0.
 export function id(url, name) {
@@ -16,12 +17,23 @@ export function id(url, name) {
   return /^[1-9]\d{0,8}$/.test(s) ? Number(s) : 0
 }
 
-export async function read(net, path) {
-  const data = '0x' + Buffer.from(`gno.land${realm(net)}:${path}`).toString('hex')
+export async function read(net, path, name) {
+  const data = '0x' + Buffer.from(`gno.land${realm(net, name)}:${path}`).toString('hex')
   const res = await fetch(`${net.rpc}/abci_query?path=%22vm/qrender%22&data=${data}`, { signal: AbortSignal.timeout(8000) })
   const out = (await res.json()).result?.response?.ResponseBase
   if (!out?.Data) throw new Error('no answer from the chain')
   return JSON.parse(Buffer.from(out.Data, 'base64').toString('utf8'))
+}
+
+// readIndex reads the list of articles, which comes in pages of 20. The newest 100
+// are enough for every use here.
+export async function readIndex(net, get = read) {
+  const index = await get(net, 'json')
+  for (let page = 2, last = index; last.more && page <= 5; page++) {
+    last = await get(net, `json?page=${page}`)
+    index.articles.push(...last.articles)
+  }
+  return index
 }
 
 export async function blockTime(net, height) {

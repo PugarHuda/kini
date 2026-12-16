@@ -3,8 +3,8 @@
 // happen in time, they go back.
 //
 // The claim decides, so read it first: who reports the fact behind it, and who
-// wrote it. Its author can remove it, and then only a refund is left. If it is
-// a conclusion, so can the author of anything it rests on. Pledges are capped
+// wrote it. Its author or an editor can remove it, and then only a refund is
+// left. If it is a conclusion, so can those of anything it rests on. Pledges are capped
 // because this code is not audited.
 package pledge
 
@@ -131,8 +131,11 @@ func must(id int) *pledge {
 	return p
 }
 
-// Render lists the pledges, newest first.
-func Render(_ string) string {
+// Render lists the pledges, newest first. The path "json" has them for programs.
+func Render(path string) string {
+	if path == "json" {
+		return renderJSON()
+	}
 	self := "/r/nym-kiniapp001/pledge/v0"
 	out := "# Pledge\n\nLock coins against a [Kini](/r/nym-kiniapp001/kini/v0) claim. They are paid out once the claim is TRUE, or go back when the time is up.\n\n" +
 		"The claim decides. Read who reports the fact behind it before you lock anything.\n\n" +
@@ -157,6 +160,21 @@ func Render(_ string) string {
 		return false
 	})
 	return out
+}
+
+func renderJSON() string {
+	out := ""
+	// ponytail: newest 100 only; page this when there are more.
+	pledges.ReverseIterateByOffset(0, 100, func(_ string, v any) bool {
+		p := v.(*pledge)
+		if out != "" {
+			out += ","
+		}
+		out += `{"id":` + strconv.Itoa(p.id) + `,"article":` + strconv.Itoa(p.article) + `,"claim":` + strconv.Itoa(p.claim) + `,"amount":` + num(p.amount) +
+			`,"state":"` + p.state + `","from":"` + p.from.String() + `","to":"` + p.to.String() + `","until":"` + p.until.UTC().Format(time.RFC3339) + `"}`
+		return false
+	})
+	return "[" + out + "]"
 }
 
 func key(id int) string { return seqid.ID(id).String() }

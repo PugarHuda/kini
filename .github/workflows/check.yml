@@ -11,7 +11,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - run: npm ci --ignore-scripts --prefix web
       - run: node web/lib/check.mjs
+      - run: node cli/check.mjs
       - uses: ./
       # Like Dependabot: a red build is easy to miss, an issue is not. One at a time.
       - if: failure() && github.event_name == 'schedule'

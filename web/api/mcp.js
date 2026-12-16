@@ -1,7 +1,8 @@
 // POST /api/mcp: a Model Context Protocol server, so an AI assistant can check a
 // statement against the chain before it repeats it. It only reads, and keeps no
 // sessions, so plain JSON-RPC over HTTP is enough.
-import { netNamed, plain, read } from '../lib/chain.js'
+import { netNamed, plain, read, readIndex } from '../lib/chain.js'
+import { suggest } from '../lib/suggest.js'
 
 const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26']
 const net = { type: 'string', enum: ['main', 'onyx'], description: 'main is Gno.land mainnet, onyx is the testnet. Leave it out for the default.' }
@@ -14,6 +15,8 @@ const TOOLS = [
   tool('list_articles', 'List the newest Kini articles and the status of every claim: TRUE, NO LONGER TRUE, STALE, NO DATA or UNSUPPORTED.' + theirs),
   tool('read_article', 'Read one article with live values in its text, and for each claim the fact behind it, its value now, and since which block it holds.' + theirs, { article: whole('Article number') }, ['article']),
   tool('list_facts', 'List the newest facts that gno.land realms have reported, with their values.' + theirs),
+  tool('check_text', 'Find the sentences of a text that a fact on gno.land can check, and say whether each holds now. It matches words and numbers, so read the fact before you rely on a match.' + theirs,
+    { text: { type: 'string', maxLength: 20000, description: 'One sentence or a whole page' } }, ['text']),
   tool('read_fact', 'Read one fact and its history of changes.' + theirs, { fact: whole('Fact number, the id in list_facts or factID in a claim') }, ['fact']),
 ]
 
@@ -23,7 +26,10 @@ export async function call(name, args, get = read) {
   const chain = netNamed(args.net), n = args.article ?? args.fact
   if ((name === 'read_article' || name === 'read_fact') && !(Number.isInteger(n) && n > 0 && n < 1e9)) throw new Error('Give a positive whole number')
   switch (name) {
-    case 'list_articles': return (await get(chain, 'json')).articles.map(compact)
+    case 'list_articles': return (await readIndex(chain, get)).articles.map(compact)
+    case 'check_text':
+      if (typeof args.text !== 'string' || args.text.length > 20000) throw new Error('Give a text of at most 20,000 characters')
+      return suggest(args.text, await get(chain, 'json/f'))
     case 'list_facts': return get(chain, 'json/f')
     case 'read_fact': return await get(chain, `json/f/${n}`) ?? 'No such fact'
     case 'read_article': {
@@ -42,7 +48,7 @@ export async function answer(m, get) {
     case 'initialize': return ok({
       protocolVersion: VERSIONS.includes(m.params?.protocolVersion) ? m.params.protocolVersion : VERSIONS[0],
       capabilities: { tools: {} }, serverInfo: { name: 'kini', version: '1.0.0' },
-      instructions: 'Kini articles tie each claim to a fact reported on gno.land. Before you repeat something about gno.land, look for a claim about it and report its status. Kini proves which realm reported a value, not that the realm is honest.',
+      instructions: 'Kini articles tie each claim to a fact reported on gno.land. Before you repeat something about gno.land, look for a claim about it and report its status, or pass your sentence to check_text. Kini proves which realm reported a value, not that the realm is honest.',
     })
     case 'ping': return ok({})
     case 'tools/list': return ok({ tools: TOOLS })

@@ -1,5 +1,6 @@
 // GET /api/badge?a=2 or ?a=2&c=1: a live status badge for a README or a web page.
-import { id, netOf, read, xml } from '../lib/chain.js'
+// ?by=<address> says how long the claims of one author have held.
+import { id, netOf, read, readIndex, xml } from '../lib/chain.js'
 
 const COLOR = { 'TRUE': '#0b6e4f', 'NO LONGER TRUE': '#c8102e', 'UNSUPPORTED': '#c8102e', 'STALE': '#8a5a00', 'NO DATA': '#5a6780' }
 const WORST = ['NO LONGER TRUE', 'UNSUPPORTED', 'STALE', 'NO DATA', 'TRUE']
@@ -21,12 +22,25 @@ export function svg(text, color) {
     `<g fill="#fff" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" font-size="11"><text x="8" y="14">Kini</text><text x="${left + 7}" y="14" textLength="${right - 14}">${t}</text></g></svg>`
 }
 
+// lasting says how long somebody's claims have held, for a badge on their page.
+export function lasting(articles, height, who) {
+  const held = articles.filter(a => a.author === who).flatMap(a => a.claims).filter(c => c.status === 'TRUE' && c.since).map(c => height - c.since)
+  if (!held.length) return ['no true claims', COLOR['NO DATA']]
+  return [`${held.length} claims true for ${Math.round(held.reduce((a, b) => a + b, 0) / held.length)} blocks on average`, COLOR['TRUE']]
+}
+
+async function ofAuthor(net, who) {
+  const index = await readIndex(net)
+  const theirs = index.articles.filter(a => a.author === who).slice(0, 20)
+  return lasting(await Promise.all(theirs.map(a => read(net, `json/${a.id}`))), index.height, who)
+}
+
 export async function GET(request) {
-  const url = new URL(request.url)
+  const url = new URL(request.url), by = url.searchParams.get('by') ?? ''
   let out = ['unreachable', COLOR['NO DATA']], age = 10
   try {
     const a = id(url, 'a')
-    out = verdict(a ? await read(netOf(url), `json/${a}`) : null, id(url, 'c'))
+    out = /^g1[a-z0-9]{38}$/.test(by) ? await ofAuthor(netOf(url), by) : verdict(a ? await read(netOf(url), `json/${a}`) : null, id(url, 'c'))
     age = 60
   } catch {} // an image has no better way to say it than its own text
   return new Response(svg(...out), { headers: {

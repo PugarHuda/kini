@@ -1,0 +1,34 @@
+[
+ {
+  "hash": "fuSHTCN5XUt7ZTWGeINom5IUFToUgafhhI989lj7sxE=",
+  "height": 1895348,
+  "chain": "onyx-1",
+  "blockHash": "spqElj1SroLVudGT/9KfN88l3QgXIoDq9ac6/oIfdI0=",
+  "header": {
+   "version": "v1.0.0-rc.0",
+   "chain_id": "onyx-1",
+   "height": "1895348",
+   "time": "2026-12-16T06:43:54.404557780Z",
+   "num_txs": "1",
+   "total_txs": "126322",
+   "app_version": "",
+   "last_block_id": {
+    "hash": "5A+1FtXJxyPrwoUbTTF0PTiCXICsEOPR8KfdgaBK9BQ=",
+    "parts": {
+     "total": "1",
+     "hash": "8wxmla6p4LQq+LN2ZaMbOX02KmoCg8EGwZUtFKjDDk0="
+    }
+   },
+   "last_commit_hash": "sj+wKQEbxFbNg2ovMMgk/Or7HazCqw/yTn8LT/kqJck=",
+   "data_hash": "Vmb05F8y+2AUAge/asxyrCVUT9zbrXl2aOVeRmBkO0Q=",
+   "validators_hash": "g8q1RPik/OsTu7aTDPpNsSULD8uyoSQlg+VWFSt5Ig4=",
+   "next_validators_hash": "g8q1RPik/OsTu7aTDPpNsSULD8uyoSQlg+VWFSt5Ig4=",
+   "consensus_hash": "uJmaP/mPzdzmA1t3/6z5QWOFFzl4v14QsTCvjvJoZ7A=",
+   "app_hash": "2IhjtGOvOiWCJKygmYVkmz+BgvC1MsjI5qqbkzpKhBo=",
+   "last_results_hash": "EkODFEnVZaf1+d0cV7d221al3rxhtW8Woj1R8KoFeDM=",
+   "proposer_address": "g1a2c4jdr7rk08vr5hv7w282m4q62u7wz5fuv27s"
+  },
+  "tx": "Cq8FCgovdm0ubV9jYWxsEqAFCihnMTVxdmx4cnd0c2g4Nm53ajVyd3pkeXlxbGF4bmtjZXdudWpsemx4GgwzMDAwMDAwdWdub3QiIWduby5sYW5kL3IvbnltLWtpbmlhcHAwMDEva2luaS92MyoHUHVibGlzaDIbQnJlYWsgdGhpcyBhcnRpY2xlIHlvdXJzZWxmMpwEVGhpcyBhcnRpY2xlIGlzIGFib3V0IG9uZSBudW1iZXIsIGtlcHQgaW4gdGhlIFtzYW5kYm94IHJlYWxtXSgvci9ueW0ta2luaWFwcDAwMS9zYW5kYm94L3YzKS4gQW55b25lIGNhbiBjaGFuZ2UgaXQuIFJpZ2h0IG5vdyBpdCBpcyAqKnt7Z25vLmxhbmQvci9ueW0ta2luaWFwcDAwMS9zYW5kYm94L3YzOm51bWJlcn19KiosIGFuZCBpdCBoYXMgYmVlbiBjaGFuZ2VkIHt7Z25vLmxhbmQvci9ueW0ta2luaWFwcDAwMS9zYW5kYm94L3YzOnVzZXN9fSB0aW1lcy4KClRoZSBudW1iZXIgaXMgMTAgb3IgbGVzcywgc28gdGhlIHNhbmRib3ggaXMgY2FsbS4gW2NsYWltIDFdCgpTZXQgaXQgdG8gMTEgYW5kIGNvbWUgYmFjay4gVGhlIGZpcnN0IGNsYWltIGJyZWFrcywgdGhlIGNvbmNsdXNpb24gdGhhdCByZXN0cyBvbiBpdCBicmVha3MgdG9vLCBhbmQgb24gS2luaSdzIHNpdGUgdGhlIHBhcmFncmFwaCBhYm92ZSBpcyBzdHJ1Y2sgb3V0LiBTZXQgaXQgYmFjayB0byA3IGFuZCBhbGwgb2YgaXQgaG9sZHMgYWdhaW4uIE5vYm9keSBlZGl0cyB0aGlzIHBhZ2UuEhEIgNjxFhIKMzAwMDB1Z25vdBp+CjoKEy90bS5QdWJLZXlTZWNwMjU2azESIwohAoIy025OwC+fPP/rEznK3mPeKk+VHvEgnjUXSzOYI1jREkC+jaPjjbThyZ5ckGzDjo/7Qx/w3V/e1BrqpbnMBLUAJjQhQdT55lA4FsehXzn0mlzZQbefXjZ5m1VcNpd96wPR",
+  "path": []
+ }
+]

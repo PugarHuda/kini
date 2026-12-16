@@ -1,0 +1,30 @@
+// GET /api/og?a=7: the preview picture of a shared link, with the title and the
+// status. If anything goes wrong it falls back to a plain picture in og/.
+import { ImageResponse } from '@vercel/og'
+import { id, netOf, read } from '../lib/chain.js'
+import { verdict } from './badge.js'
+
+const BRIGHT = { '#0b6e4f': '#4fd1a1', '#c8102e': '#ff6b7f', '#8a5a00': '#e3b25a', '#5a6780': '#9aa8c0' }
+const box = (style, ...children) => ({ type: 'div', props: { style: { display: 'flex', ...style }, children } })
+
+// picture is the layout, as the plain objects that @vercel/og draws. Text stays
+// text, so nothing from the chain can become markup.
+export function picture(article) {
+  const [text, color] = verdict(article, 0), tint = BRIGHT[color] ?? '#9aa8c0'
+  const claims = article.claims.slice(0, 3).map(c => box({ fontSize: 30, color: '#c9d2e3', marginTop: 12 }, `${c.status}: ${c.text}`.slice(0, 74)))
+  return box({ width: 1200, height: 630, background: '#14213a', color: '#fff' },
+    box({ width: 24, height: 630, background: tint }),
+    box({ width: 1032, height: 510, margin: '60px 72px', flexDirection: 'column', justifyContent: 'space-between' },
+      box({ justifyContent: 'space-between', fontSize: 40 }, box({}, 'Kini'), box({ color: tint }, text)),
+      box({ fontSize: article.title.length > 60 ? 58 : 72, lineHeight: 1.15 }, article.title),
+      box({ flexDirection: 'column' }, ...claims)))
+}
+
+export async function GET(request) {
+  const url = new URL(request.url), a = id(url, 'a')
+  try {
+    const article = a ? await read(netOf(url), `json/${a}`) : null
+    const drawn = new ImageResponse(picture(article), { width: 1200, height: 630 })
+    return new Response(await drawn.arrayBuffer(), { headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=300, s-maxage=300' } })
+  } catch { return Response.redirect(`${url.origin}/og/none.png`, 302) }
+}

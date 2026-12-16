@@ -35,6 +35,8 @@ const (
 	maxWeight   = 10
 	maxPicks    = 5
 	maxImpact   = 50
+	maxEditors  = 10
+	maxFlips    = 20 // changes looked at for the timeline of one claim
 )
 
 // fact is the latest value one realm reported under one name. It exists before
@@ -96,6 +98,7 @@ type article struct {
 	title    string
 	body     string
 	author   address
+	editors  []address // may change the article, but not choose other editors
 	revision int
 	height   int64
 	lastN    int
@@ -109,6 +112,7 @@ var (
 	recent    []int                  // cited facts whose value changed, newest first
 	picks     []int                  // articles shown first, newest pick first
 	owner     address                // chooses picks, and can do nothing else
+	offered   address                // may become the owner
 )
 
 func init(cur realm) { owner = cur.Previous().Address() }
@@ -181,6 +185,36 @@ func Edit(cur realm, id int, title, body string) {
 	checkText(title, body)
 	a.title, a.body = title, body
 	a.touch()
+}
+
+// SetEditor lets somebody else change an article, or stops that. Only the author
+// can choose editors; an editor can take themselves off.
+func SetEditor(cur realm, id int, editor address, on bool) {
+	caller := cur.Previous().Address()
+	a := getArticle(id)
+	if a == nil {
+		panic("no such article")
+	}
+	if caller != a.author && (on || caller != editor) {
+		panic("only the author can choose editors")
+	}
+	if !editor.IsValid() || editor == a.author {
+		panic("the editor must be a valid address other than the author")
+	}
+	var next []address
+	for _, e := range a.editors {
+		if e != editor {
+			next = append(next, e)
+		}
+	}
+	if on {
+		if len(next) >= maxEditors {
+			panic("an article can have at most " + itoa(maxEditors) + " editors")
+		}
+		next = append(next, editor)
+	}
+	a.editors = next
+	chain.Emit("EditorSet", "article", itoa(id), "editor", editor.String(), "on", strconv.FormatBool(on))
 }
 
 // AddClaim attaches a checked statement to an article and returns its number.
@@ -302,9 +336,7 @@ func RemoveClaim(cur realm, id, number int) {
 // Pick puts an article at the top of the front page, or takes it off again.
 // Only the owner can. It changes nothing else: every article stays readable.
 func Pick(cur realm, id int, on bool) {
-	if cur.Previous().Address() != owner {
-		panic("only the owner of Kini can pick articles")
-	}
+	mustBeOwner(cur.Previous().Address())
 	if getArticle(id) == nil {
 		panic("no such article")
 	}
@@ -320,14 +352,37 @@ func Pick(cur realm, id int, on bool) {
 	picks = next
 }
 
+// OfferOwnership lets to become the owner of Kini by calling AcceptOwnership. The
+// second step shows that somebody holds that key, or that a multisig works.
+func OfferOwnership(cur realm, to address) {
+	mustBeOwner(cur.Previous().Address())
+	offered = to
+}
+
+// AcceptOwnership makes the caller the owner, if it was offered to them.
+func AcceptOwnership(cur realm) {
+	if caller := cur.Previous().Address(); caller != offered {
+		panic("Kini was not offered to you")
+	}
+	owner, offered = offered, ""
+	chain.Emit("OwnerChanged", "owner", owner.String())
+}
+
+func mustBeOwner(caller address) {
+	if caller != owner {
+		panic("only the owner of Kini can do this")
+	}
+}
+
 // Status returns "TRUE", "NO LONGER TRUE", "STALE", "NO DATA" or, for a
 // conclusion, "UNSUPPORTED", so other realms can act on it. It returns "" if
 // there is no such claim.
 func Status(id, number int) string {
-	if s := (premise{article: id, n: number}).find(); s != nil {
-		return s.status(0).String()
+	p := premise{article: id, n: number}
+	if p.find() == nil {
+		return ""
 	}
-	return ""
+	return newMemo().verdict(p, 0).String()
 }
 
 // Require stops the caller unless a claim is TRUE. One line makes a document
@@ -349,11 +404,11 @@ func Require(id, number int) {
 // enough back it is "NO DATA". Maximum ages are ignored, because the blocks of
 // unchanged reports are not kept.
 func StatusAt(id, number int, height int64) string {
-	s := (premise{article: id, n: number}).find()
-	if s == nil || height < 1 {
+	p := premise{article: id, n: number}
+	if p.find() == nil || height < 1 {
 		return ""
 	}
-	return s.status(height).String()
+	return newMemo().verdict(p, height).String()
 }
 
 // Title returns the title of an article, or "" if there is no such article.
@@ -388,43 +443,90 @@ func (p premise) same(q premise) bool { return p.article == q.article && p.n == 
 
 func (p premise) String() string { return itoa(p.article) + "." + itoa(p.n) }
 
-// status is what p adds to a conclusion, at a block or, for 0, now.
-func (p premise) status(at int64) claim.Status {
-	base := p.find()
-	switch {
-	case base == nil:
-		return claim.Unsupported // its author removed it
-	case p.not:
-		return claim.Not(base.status(at))
-	}
-	return base.status(at)
+// memo remembers what was worked out while one page is written or one question is
+// answered, so that nothing is read twice. It must not outlive that.
+type memo struct {
+	histories map[int][]change
+	verdicts  map[string]claim.Status
 }
 
-// status works out the verdict at a block or, for 0, now.
-func (s *statement) status(at int64) claim.Status {
+func newMemo() *memo { return &memo{map[int][]change{}, map[string]claim.Status{}} }
+
+// history returns the changes of f, oldest first.
+func (m *memo) history(f *fact) []change {
+	out, ok := m.histories[f.id]
+	if !ok {
+		out = f.history()
+		m.histories[f.id] = out
+	}
+	return out
+}
+
+// changeAt returns the change that gave f its value at a block or, for 0, now.
+func (m *memo) changeAt(f *fact, at int64) (change, bool) {
+	if !f.reported() {
+		return change{}, false
+	}
+	if at == 0 {
+		return f.last(), true
+	}
+	history := m.history(f)
+	for i := len(history) - 1; i >= 0; i-- {
+		if history[i].height <= at {
+			return history[i], true
+		}
+	}
+	return change{}, false
+}
+
+// premise is what p adds to a conclusion, at a block or, for 0, now.
+func (m *memo) premise(p premise, at int64) claim.Status {
+	if p.not && p.find() != nil {
+		return claim.Not(m.verdict(p, at))
+	}
+	return m.verdict(p, at)
+}
+
+// verdict works out a statement at a block or, for 0, now, whatever p.not says.
+func (m *memo) verdict(p premise, at int64) claim.Status {
 	if at >= runtime.ChainHeight() {
 		at = 0
 	}
+	key := p.String() + "@" + num(at)
+	out, ok := m.verdicts[key]
+	if !ok {
+		out = m.evaluate(p.find(), at)
+		m.verdicts[key] = out
+	}
+	return out
+}
+
+func (m *memo) evaluate(s *statement, at int64) claim.Status {
+	if s == nil {
+		return claim.Unsupported // its author removed it
+	}
 	if s.until != 0 {
 		switch {
+		case time.Now().Unix() < s.until:
+			return claim.True // and at every block before this one too
 		case at != 0:
 			return claim.NoData // the time of an old block is not known
-		case time.Now().Unix() < s.until:
-			return claim.True
 		}
 		return claim.False
 	}
 	if s.fact == nil {
 		var premises []claim.Status
 		for _, p := range s.restsOn {
-			premises = append(premises, p.status(at))
+			premises = append(premises, m.premise(p, at))
 		}
 		return claim.Conclude(premises...)
 	}
-	value, ok := s.fact.valueAt(at)
+	c, ok := m.changeAt(s.fact, at)
 	want := s.want
 	if ok && s.other != nil {
-		want, ok = s.other.valueAt(at)
+		var other change
+		other, ok = m.changeAt(s.other, at)
+		want = other.value
 	}
 	if !ok {
 		return claim.NoData
@@ -433,7 +535,7 @@ func (s *statement) status(at int64) claim.Status {
 	if at == 0 {
 		age = s.age()
 	}
-	return claim.Evaluate(value, s.op, want, age, s.maxAge)
+	return claim.Evaluate(c.value, s.op, want, age, s.maxAge)
 }
 
 // age is how many blocks ago the older of the facts in s was reported.
@@ -445,32 +547,83 @@ func (s *statement) age() int64 {
 	return runtime.ChainHeight() - height
 }
 
-// since is the block from which a claim about a fact has had its present status,
-// as far back as the claim and the kept changes go.
-func (s *statement) since() int64 {
-	var heights []int64 // newest first
+// changes lists the blocks at which a fact behind s changed, newest first, also
+// through the claims it rests on, as far back as the kept changes go.
+func (m *memo) changes(s *statement) []int64 {
+	var out []int64
 	for _, f := range []*fact{s.fact, s.other} {
-		if f == nil {
-			continue
-		}
-		for _, c := range f.history() {
-			i := 0
-			for i < len(heights) && heights[i] > c.height {
-				i++
+		if f != nil {
+			for _, c := range m.history(f) {
+				out = insert(out, c.height)
 			}
-			heights = append(heights[:i], append([]int64{c.height}, heights[i:]...)...)
 		}
 	}
-	now := s.status(runtime.ChainHeight() + 1)
-	for _, h := range heights {
-		if h <= s.added {
-			break
+	for _, p := range s.restsOn {
+		if base := p.find(); base != nil {
+			for _, h := range m.changes(base) {
+				out = insert(out, h)
+			}
 		}
-		if s.status(h-1) != now {
+	}
+	return out
+}
+
+// insert keeps heights sorted, newest first, and free of repeats.
+func insert(heights []int64, h int64) []int64 {
+	i := 0
+	for i < len(heights) && heights[i] > h {
+		i++
+	}
+	if i < len(heights) && heights[i] == h {
+		return heights
+	}
+	return append(heights[:i], append([]int64{h}, heights[i:]...)...)
+}
+
+// since is the block from which p has had its present status, as far back as the
+// claim and the newest maxFlips changes go.
+func (m *memo) since(p premise, s *statement) int64 {
+	now, seen := m.verdict(p, 0), s.added
+	for i, h := range m.changes(s) {
+		if h <= s.added {
+			return s.added
+		}
+		if m.verdict(p, h-1) != now {
+			return h
+		}
+		if i == maxFlips {
 			return h
 		}
 	}
-	return s.added
+	return seen
+}
+
+// flips is the story of p: the blocks at which its status changed since it was
+// added, oldest first. Like StatusAt, it ignores maximum ages.
+func (m *memo) flips(p premise, s *statement) string {
+	heights := []int64{}
+	for _, h := range m.changes(s) {
+		if h <= s.added || len(heights) == maxFlips {
+			break
+		}
+		heights = append(heights, h)
+	}
+	if len(heights) < maxFlips {
+		heights = append(heights, s.added)
+	}
+	out, last := "", claim.Status(-1)
+	for i := len(heights) - 1; i >= 0; i-- {
+		st := m.verdict(p, heights[i])
+		if st == last {
+			continue
+		}
+		if out != "" {
+			out += ","
+		}
+		out += "[" + num(heights[i]) + "," + quote(st.String()) + "]"
+		last = st
+	}
+	return "[" + out + "]"
 }
 
 // left is how many blocks remain before s goes stale, once less than a fifth of
@@ -511,21 +664,6 @@ func (f *fact) history() []change {
 		}
 	}
 	return out
-}
-
-// valueAt returns the value at a block or, for 0, now.
-func (f *fact) valueAt(at int64) (string, bool) {
-	for rest := f.log; rest != ""; {
-		i := strings.LastIndex(rest, "\n")
-		if c := parseChange(rest[i+1:]); at == 0 || c.height <= at {
-			return c.value, true
-		}
-		if i < 0 {
-			break
-		}
-		rest = rest[:i]
-	}
-	return "", false
 }
 
 // without returns refs less the first one that names the same statement as ref.
@@ -569,10 +707,15 @@ func mustOwn(id int, caller address) *article {
 	if a == nil {
 		panic("no such article")
 	}
-	if a.author != caller {
-		panic("only the author can change this article")
+	if a.author == caller {
+		return a
 	}
-	return a
+	for _, e := range a.editors {
+		if e == caller {
+			return a
+		}
+	}
+	panic("only the author and the editors can change this article")
 }
 
 func remember(f *fact) {

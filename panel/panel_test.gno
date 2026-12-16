@@ -20,6 +20,14 @@ func fact(id int) string {
 	return v
 }
 
+// factID finds the number of a fact in the JSON list of facts.
+func factID(list, key string) string {
+	before, _, _ := strings.Cut(list, key)
+	_, id, _ := strings.Cut(before[strings.LastIndex(before, "{"):], `"id":`)
+	id, _, _ = strings.Cut(id, ",")
+	return id
+}
+
 func TestOneLiarCannotMoveTheMedian(cur realm, t *testing.T) {
 	testing.SetRealm(testing.NewUserRealm(a))
 	id := Create(cross(cur), "Rupiah per dollar", a.String()+", "+b.String()+","+c.String(), 2, 1)
@@ -31,6 +39,9 @@ func TestOneLiarCannotMoveTheMedian(cur realm, t *testing.T) {
 	testing.SetRealm(testing.NewUserRealm(c))
 	uassert.Equal(t, "16510", Report(cross(cur), id, "999999999"))
 	uassert.Equal(t, "16510", fact(id))
+	if page := kini.Render("json/f"); !strings.Contains(kini.Render("json/f/"+factID(page, "panel/v0:p-"+itoa(id))), "median of 3 reports from 16490.5 to 999999999") {
+		t.Error("the note does not say how far apart the reports are")
+	}
 	if !strings.Contains(Render(""), "**16510**, needs 2 of 3") {
 		t.Error(Render(""))
 	}

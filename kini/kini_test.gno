@@ -115,7 +115,7 @@ func TestOnlyTheAuthorChangesAnArticle(cur realm, t *testing.T) {
 	id := Publish(cross(cur), "Mine", "Some text.")
 	n := AddClaim(cross(cur), id, "c", shop+":price", "is", "1", 0)
 	testing.SetRealm(testing.NewUserRealm(bob))
-	const denied = "only the author can change this article"
+	const denied = "only the author and the editors can change this article"
 	uassert.AbortsWithMessage(t, cur, denied, func() { Edit(cross(cur), id, "Hijack", "x") })
 	uassert.AbortsWithMessage(t, cur, denied, func() { AddClaim(cross(cur), id, "c", shop+":price", "is", "1", 0) })
 	uassert.AbortsWithMessage(t, cur, denied, func() { RemoveClaim(cross(cur), id, n) })
@@ -271,7 +271,7 @@ func TestAddConclusionRefusesBadInput(cur realm, t *testing.T) {
 	uassert.AbortsWithMessage(t, cur, "no such claim: "+itoa(id)+".2", add(itoa(id)+".2")) // itself
 	uassert.AbortsWithMessage(t, cur, "a claim is listed twice: "+ref, add(ref+","+ref))
 	testing.SetRealm(testing.NewUserRealm(bob))
-	uassert.AbortsWithMessage(t, cur, "only the author can change this article", add(ref))
+	uassert.AbortsWithMessage(t, cur, "only the author and the editors can change this article", add(ref))
 }
 
 // Without a limit, conclusions on conclusions would double the work per level.
@@ -455,7 +455,7 @@ func TestOnlyTheOwnerPicks(cur realm, t *testing.T) {
 	Pick(cross(cur), id, false)
 	uassert.Equal(t, 0, len(picks))
 	testing.SetRealm(testing.NewUserRealm(bob))
-	uassert.AbortsWithMessage(t, cur, "only the owner of Kini can pick articles", func() { Pick(cross(cur), id, true) })
+	uassert.AbortsWithMessage(t, cur, "only the owner of Kini can do this", func() { Pick(cross(cur), id, true) })
 }
 
 func TestFactPageStartsAClaim(cur realm, t *testing.T) {
@@ -584,3 +584,170 @@ func TestOneRealmCannotFloodTheFrontPage(cur realm, t *testing.T) {
 	uassert.Equal(t, maxPerRealm, strings.Count(Render("json"), `"fact":"gno.land/r/test/loud:`)-maxRecent-2)
 	has(t, Render("json"), `"fact":"gno.land/r/test/quiet:n","factID":`)
 }
+
+// A paragraph that cites a claim is struck out on gno.land too, with the reason.
+func TestParagraphsStrikeThemselvesOut(cur realm, t *testing.T) {
+	testing.SetRealm(testing.NewCodeRealm(shop))
+	Record(cross(cur), "strike", "1")
+	testing.SetRealm(testing.NewUserRealm(alice))
+	id := Publish(cross(cur), "Strike", "Always here.\n\nOnly while one. [claim 1]\n\n```\ncode [claim 1]\n\nmore\n```\n\nWas ~~old~~ [claim 1]\n\nGone [claim 9], not a [claim x].")
+	AddClaim(cross(cur), id, "one", shop+":strike", "is", "1", 0)
+	page := Render("a/" + itoa(id))
+	hasNot(t, page, "~~Only")
+	has(t, page, "~~\n\n> [!CAUTION] The paragraph above rests on claim "+itoa(id)+".9, which was removed\n\n")
+
+	testing.SetRealm(testing.NewCodeRealm(shop))
+	testing.SkipHeights(5)
+	Record(cross(cur), "strike", "2")
+	page = Render("a/" + itoa(id))
+	has(t, page, "~~Only while one. \\[claim 1\\]~~\n\n> [!CAUTION] The paragraph above rests on claim "+itoa(id)+".1, which is NO LONGER TRUE\n\n")
+	has(t, page, "\n\nAlways here.\n\n")
+	has(t, page, "code [claim 1]\n\nmore\n") // code is left alone
+	has(t, page, "\n\nWas ~~old~~ \\[claim 1\\]\n\n> [!CAUTION]")
+	hasNot(t, Render("a/"+itoa(id)+"?at="+num(runtime.ChainHeight()-1)), "~~Only") // it held back then
+}
+
+func TestEditorsCanWriteButNotInvite(cur realm, t *testing.T) {
+	testing.SetRealm(testing.NewUserRealm(alice))
+	id := Publish(cross(cur), "Team", "Some text.")
+	testing.SetRealm(testing.NewUserRealm(bob))
+	uassert.AbortsWithMessage(t, cur, "only the author and the editors can change this article", func() { Edit(cross(cur), id, "Mine", "x") })
+	uassert.AbortsWithMessage(t, cur, "only the author can choose editors", func() { SetEditor(cross(cur), id, bob, true) })
+
+	testing.SetRealm(testing.NewUserRealm(alice))
+	uassert.AbortsWithMessage(t, cur, "the editor must be a valid address other than the author", func() { SetEditor(cross(cur), id, alice, true) })
+	uassert.AbortsWithMessage(t, cur, "the editor must be a valid address other than the author", func() { SetEditor(cross(cur), id, "x", true) })
+	SetEditor(cross(cur), id, bob, true)
+	SetEditor(cross(cur), id, bob, true) // twice is once
+	uassert.Equal(t, 1, len(getArticle(id).editors))
+	has(t, Render("a/"+itoa(id)), "with "+bob.String())
+	has(t, Render("json/"+itoa(id)), `"editors":["`+bob.String()+`"]`)
+
+	testing.SetRealm(testing.NewUserRealm(bob))
+	Edit(cross(cur), id, "Ours", "Better text.")
+	uassert.Equal(t, "Ours", Title(id))
+	uassert.AbortsWithMessage(t, cur, "only the author can choose editors", func() { SetEditor(cross(cur), id, testutils.TestAddress("carol"), true) })
+	SetEditor(cross(cur), id, bob, false) // an editor may leave
+	uassert.AbortsWithMessage(t, cur, "only the author and the editors can change this article", func() { Edit(cross(cur), id, "Mine", "x") })
+
+	testing.SetRealm(testing.NewUserRealm(alice))
+	for i := 0; i < maxEditors; i++ {
+		SetEditor(cross(cur), id, testutils.TestAddress("e"+itoa(i)), true)
+	}
+	uassert.AbortsWithMessage(t, cur, "an article can have at most 10 editors", func() { SetEditor(cross(cur), id, bob, true) })
+}
+
+// The owner can hand over, for example to a multisig, but only to somebody who
+// shows that they hold the key.
+func TestOwnershipChangesHandsInTwoSteps(cur realm, t *testing.T) {
+	before := owner
+	testing.SetRealm(testing.NewUserRealm(bob))
+	uassert.AbortsWithMessage(t, cur, "only the owner of Kini can do this", func() { OfferOwnership(cross(cur), bob) })
+	uassert.AbortsWithMessage(t, cur, "Kini was not offered to you", func() { AcceptOwnership(cross(cur)) })
+	testing.SetRealm(testing.NewUserRealm(before))
+	OfferOwnership(cross(cur), bob)
+	uassert.Equal(t, before, owner)
+	testing.SetRealm(testing.NewUserRealm(bob))
+	AcceptOwnership(cross(cur))
+	uassert.Equal(t, bob, owner)
+	uassert.AbortsWithMessage(t, cur, "Kini was not offered to you", func() { AcceptOwnership(cross(cur)) })
+	OfferOwnership(cross(cur), before)
+	testing.SetRealm(testing.NewUserRealm(before))
+	AcceptOwnership(cross(cur))
+}
+
+// An article that claims nothing can be read, but the front page skips it.
+func TestFrontPageSkipsArticlesWithoutClaims(cur realm, t *testing.T) {
+	testing.SetRealm(testing.NewUserRealm(alice))
+	Publish(cross(cur), "Buy my coin", "Now!")
+	hasNot(t, Render(""), "Buy my coin")
+	has(t, Render("all"), "Buy my coin")
+}
+
+func TestTimelineAndReplay(cur realm, t *testing.T) {
+	testing.SetRealm(testing.NewCodeRealm(shop))
+	Record(cross(cur), "tl", "1")
+	testing.SetRealm(testing.NewUserRealm(alice))
+	id := Publish(cross(cur), "Timeline", "It is {{"+shop+":tl}}.")
+	AddClaim(cross(cur), id, "one", shop+":tl", "is", "1", 0)
+	AddConclusion(cross(cur), id, "so", itoa(id)+".1")
+	AddDeadline(cross(cur), id, "not yet", "2999-01-01T00:00:00Z")
+	start := runtime.ChainHeight()
+	testing.SetRealm(testing.NewCodeRealm(shop))
+	testing.SkipHeights(10)
+	RecordWithNote(cross(cur), "tl", "2", "why not")
+	testing.SkipHeights(10)
+	Record(cross(cur), "tl", "3") // still not 1
+	testing.SkipHeights(10)
+	Record(cross(cur), "tl", "1")
+
+	got := Render("json/" + itoa(id))
+	has(t, got, `"flips":[[`+num(start)+`,"TRUE"],[`+num(start+10)+`,"NO LONGER TRUE"],[`+num(start+30)+`,"TRUE"]]`)
+	has(t, got, `"flips":[[`+num(start)+`,"TRUE"],[`+num(start+10)+`,"UNSUPPORTED"],[`+num(start+30)+`,"TRUE"]]`)
+
+	then := Render("json/" + itoa(id) + "?at=" + num(start+15))
+	has(t, then, `"at":`+num(start+15))
+	has(t, then, `"live":[{"fact":"`+shop+`:tl","value":"2"`)
+	has(t, then, `"status":"NO LONGER TRUE"`)
+	has(t, then, `"now":"2","note":"why not"`)
+	has(t, then, `"text":"not yet","status":"TRUE"`) // a deadline still ahead was ahead then too
+	hasNot(t, then, "flips")
+	uassert.Equal(t, "TRUE", StatusAt(id, 3, start))
+	has(t, Render("a/"+itoa(id)), "reported at block "+num(start+30))
+}
+
+// Backticks inside a line, or a fence right under it, do not hide a broken claim.
+func TestFencesDoNotHideABrokenClaim(cur realm, t *testing.T) {
+	testing.SetRealm(testing.NewUserRealm(alice))
+	id := Publish(cross(cur), "Fences", "Use ``` here.\n\nFalse one [claim 7]\n\n~~~\n```\n\n[claim 7]\n~~~\n\nFalse two [claim 7]\n\nFalse three [claim 7]\n```\nx\n\ny\n```\n\nFalse four [claim 7]")
+	page := Render("a/" + itoa(id))
+	has(t, page, "~~False one \\[claim 7\\]~~")
+	has(t, page, "~~False two \\[claim 7\\]~~")
+	has(t, page, "> [!CAUTION] The text below rests on claim "+itoa(id)+".7, which was removed\n\nFalse three")
+	has(t, page, "~~False four \\[claim 7\\]~~")
+	uassert.Equal(t, 4, strings.Count(page, "[!CAUTION]"))
+}
+
+// The worst articles somebody could write, for the tests below. A node answers a
+// question with at most 3 billion gas. Run "gno test -v" and look at what they
+// use: 1.6 billion at most on 16 December 2026, without reads from the store.
+func TestWorstPages(cur realm, t *testing.T) {
+	testing.SetRealm(testing.NewCodeRealm(shop))
+	long := strings.Repeat("9", maxValue-1)
+	for i := 0; i < maxHistory+2; i++ {
+		for _, name := range []string{"busy1", "busy2"} {
+			RecordWithNote(cross(cur), name, long+itoa(i%10), strings.Repeat("n", maxText))
+		}
+		testing.SkipHeights(1)
+	}
+	testing.SetRealm(testing.NewUserRealm(alice))
+	base := Publish(cross(cur), "Base", "Some text.")
+	for i := 0; i < maxClaims; i++ {
+		AddClaim(cross(cur), base, "c", shop+":busy"+itoa(1+i%2), "at-least", "5", 0)
+	}
+	top := Publish(cross(cur), "Top", "Some text.")
+	rests := ""
+	for i := 1; i < maxWeight; i++ {
+		rests += itoa(base) + "." + itoa(i) + ","
+	}
+	for i := 0; i < maxClaims; i++ {
+		AddConclusion(cross(cur), top, "s", rests[:len(rests)-1])
+	}
+	// the story of a claim starts where it was added, so move that to the start
+	for _, id := range []int{base, top} {
+		for _, s := range getArticle(id).claims {
+			s.added = 1
+		}
+	}
+	worst = []string{"a/" + itoa(base), "json/" + itoa(base), "a/" + itoa(top), "json/" + itoa(top)}
+}
+
+// One page per test, because "gno test -v" counts the gas of a test.
+var worst []string
+
+func TestWorstPage1(t *testing.T) { Render(worst[0]) }
+func TestWorstPage2(t *testing.T) { Render(worst[1]) }
+func TestWorstPage3(t *testing.T) { Render(worst[2]) }
+func TestWorstPage4(t *testing.T) { Render(worst[3]) }
+func TestWorstPage5(t *testing.T) { Render("") }
+func TestWorstPage6(t *testing.T) { Render("json") }

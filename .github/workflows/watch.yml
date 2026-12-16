@@ -1,0 +1,43 @@
+name: watch
+# Looks every half hour for claims that changed and for signs that the facts will
+# stop being refreshed. To be told, set the secret KINI_WEBHOOK to a Slack or
+# Discord webhook, or to a topic address on ntfy.sh. Copy this file to watch
+# articles in your own repository, with their numbers after "watch".
+on:
+  schedule:
+    - cron: '11,41 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+concurrency: watch
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: state.json
+          key: watch-${{ github.run_id }}
+          restore-keys: watch-
+      - id: look
+        env:
+          KINI_WEBHOOK: ${{ secrets.KINI_WEBHOOK }}
+        run: |
+          token=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+          echo "::stop-commands::$token"
+          code=0
+          node cli/kini.mjs watch --state state.json > found.txt || code=$?
+          sed 's/##\[/## [/g' found.txt
+          echo "::$token::"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+      - if: steps.look.outputs.code == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh label create kini-health --color e3b25a --description "The facts behind Kini need care" --force
+          if [ "$(gh issue list --label kini-health --state open --json number --jq length)" = 0 ]; then
+            { echo "The half-hourly look at the chain found:"; echo; grep '^TROUBLE' found.txt | sed 's/`//g; s/^TROUBLE \(.*\)$/    \1/'; } > body.md
+            gh issue create --label kini-health --title "The facts behind Kini need care" --body-file body.md
+          fi

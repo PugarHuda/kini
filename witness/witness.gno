@@ -1,17 +1,16 @@
 // Package witness lets a person report something a realm cannot see, with a
 // bond behind it. The report becomes a Kini fact only if nobody challenges it
 // in time, or if it is upheld after a challenge. The idea comes from optimistic
-// oracles such as UMA and from the drawn juries of Kleros.
+// oracles such as UMA.
 //
-// The author chooses who decides a challenge: a named judge, or three jurors
-// drawn from a pool that anyone with a registered name can join with a stake.
-// Check which one it is. A judge can be a friend of the author. A jury can be
-// bought: names are cheap, so one person can join many times, and can wait for
-// a block whose draw suits them. Someone with enough GNOT could even fill the
-// whole pool. That is why the author has to ask for a jury, bonds are capped,
-// and large sums do not belong here. GovDAO members would make better jurors,
-// but GovDAO does not let other realms read its member list. This code is not
-// audited.
+// The author names 1, 3 or 5 judges up front, and most of them decide a challenge.
+// Everybody can see who they are before they rely on a report, or challenge it.
+// They can still be friends of the author, so look. Bonds are capped and large sums
+// do not belong here. This code is not audited.
+//
+// There is no jury drawn at random, on purpose. Gno gives a realm no number that
+// nobody can predict, so whoever sends the transaction that draws could try again
+// until friends of theirs are drawn, for the price of the gas.
 package witness
 
 import (
@@ -19,7 +18,6 @@ import (
 	"chain/banker"
 	"chain/runtime"
 	"chain/runtime/unsafe"
-	"crypto/sha256"
 	"strconv"
 	"strings"
 	"time"
@@ -28,17 +26,12 @@ import (
 	"gno.land/p/nt/markdown/sanitize/v0"
 	"gno.land/p/nt/seqid/v0"
 	"gno.land/r/nym-kiniapp001/kini/v0"
-	"gno.land/r/sys/users"
 )
 
 const (
 	denom         = "ugnot"
 	MinBond int64 = 100000
 	MaxBond int64 = 10000000
-	Stake   int64 = 1000000 // of a juror
-
-	jurySize = 3
-	maxPool  = 500
 
 	maxText   = 120
 	maxHours  = 168
@@ -56,23 +49,16 @@ const (
 )
 
 type statement struct {
-	id                        int
-	text, value, state        string
-	author, judge, challenger address
-	bond                      int64
-	deadline                  time.Time // for a challenge, then for a decision
-	jury                      []address // drawn for the challenge if there is no judge
-	yes, no                   []address
+	id                 int
+	text, value, state string
+	author, challenger address
+	judges             []address
+	bond               int64
+	deadline           time.Time // for a challenge, then for a decision
+	yes, no            []address // the votes so far
 }
 
-var (
-	statements avl.Tree  // id -> *statement
-	pool       []address // jurors
-	cases      avl.Tree  // juror -> number of open cases
-)
-
-// hasName is a variable so that the tests need not register names.
-var hasName = func(a address) bool { return users.ResolveAddress(a) != nil }
+var statements avl.Tree // id -> *statement
 
 // noCoins refuses coins sent to a call that takes none, because nothing could
 // ever pay them back. Calls from other realms are not checked: the coins sent
@@ -80,75 +66,6 @@ var hasName = func(a address) bool { return users.ResolveAddress(a) != nil }
 func noCoins(fromUser bool) {
 	if fromUser && len(unsafe.OriginSend()) > 0 {
 		panic("this call takes no coins")
-	}
-}
-
-// Join puts the caller in the jury pool. Send the stake with the call.
-func Join(cur realm) {
-	runtime.AssertOriginCall()
-	join(cur, unsafe.OriginSend())
-}
-
-func join(cur realm, sent chain.Coins) {
-	juror := cur.Previous().Address()
-	if !hasName(juror) {
-		panic("register a name at gno.land/r/sys/namereg/v0 before you join")
-	}
-	if amount(sent) != Stake {
-		panic("send a stake of " + i64toa(Stake) + " ugnot")
-	}
-	if has(pool, juror) {
-		panic("you are in the jury pool already")
-	}
-	if len(pool) >= maxPool {
-		panic("the jury pool is full")
-	}
-	pool = append(pool, juror)
-}
-
-// Leave takes the caller out of the jury pool and returns the stake.
-func Leave(cur realm) {
-	noCoins(cur.Previous().IsUser())
-	juror := cur.Previous().Address()
-	if n, _ := cases.Get(juror.String()).(int); n > 0 {
-		panic("decide your open cases first")
-	}
-	for i, a := range pool {
-		if a == juror {
-			pool = append(append([]address{}, pool[:i]...), pool[i+1:]...)
-			pay(cur, juror, Stake)
-			return
-		}
-	}
-	panic("you are not in the jury pool")
-}
-
-// draw picks jurors for a challenge to s, or nobody if the pool is too small. The
-// bonds then go back when the time is up.
-func draw(s *statement) []address {
-	var left, out []address
-	for _, a := range pool {
-		if a != s.author && a != s.challenger {
-			left = append(left, a)
-		}
-	}
-	if len(left) < jurySize {
-		return nil
-	}
-	seed := sha256.Sum256([]byte(i64toa(runtime.ChainHeight()) + ":" + i64toa(time.Now().UnixNano()) + ":" + itoa(s.id)))
-	for i := 0; i < jurySize; i++ {
-		n := (int(seed[2*i])<<8 | int(seed[2*i+1])) % len(left)
-		out = append(out, left[n])
-		left = append(append([]address{}, left[:n]...), left[n+1:]...)
-	}
-	return out
-}
-
-// busy adds n to the open cases of every juror of s.
-func (s *statement) busy(n int) {
-	for _, a := range s.jury {
-		old, _ := cases.Get(a.String()).(int)
-		cases.Set(a.String(), old+n)
 	}
 }
 
@@ -161,15 +78,15 @@ func has(list []address, a address) bool {
 	return false
 }
 
-// State reports value as the answer to text. Send the bond with the call. If
-// somebody challenges it within hours, judge decides, or a drawn jury if judge
-// is empty.
-func State(cur realm, text, value string, judge address, hours int) int {
+// State reports value as the answer to text. Send the bond with the call. judges
+// is a list of 1, 3 or 5 addresses separated by commas. If somebody challenges the
+// report within hours, most of them decide.
+func State(cur realm, text, value, judges string, hours int) int {
 	runtime.AssertOriginCall() // elsewhere the coins sent may belong to somebody else
-	return state(cur, unsafe.OriginSend(), text, value, judge, hours)
+	return state(cur, unsafe.OriginSend(), text, value, judges, hours)
 }
 
-func state(cur realm, sent chain.Coins, text, value string, judge address, hours int) int {
+func state(cur realm, sent chain.Coins, text, value, judges string, hours int) int {
 	author, bond := cur.Previous().Address(), amount(sent)
 	if bond < MinBond || bond > MaxBond {
 		panic("send a bond of " + i64toa(MinBond) + " to " + i64toa(MaxBond) + " ugnot")
@@ -177,18 +94,29 @@ func state(cur realm, sent chain.Coins, text, value string, judge address, hours
 	if !oneLine(text) || !oneLine(value) {
 		panic("the statement and the value must each be one line of 1 to " + itoa(maxText) + " bytes")
 	}
-	if judge != "" && !judge.IsValid() {
-		panic("the judge must be a valid address, or empty for a jury")
+	var named []address
+	for _, one := range strings.Split(judges, ",") {
+		judge := address(strings.TrimSpace(one))
+		if !judge.IsValid() {
+			panic("every judge must be a valid address")
+		}
+		if judge == author {
+			panic("the judges must be other people")
+		}
+		if has(named, judge) {
+			panic("a judge is listed twice")
+		}
+		named = append(named, judge)
 	}
-	if judge == author {
-		panic("the judge must be somebody else")
+	if n := len(named); n != 1 && n != 3 && n != 5 {
+		panic("name 1, 3 or 5 judges")
 	}
 	if hours < 1 || hours > maxHours {
 		panic("leave 1 to " + itoa(maxHours) + " hours for a challenge")
 	}
 	s := &statement{
 		id: statements.Size() + 1, text: text, value: value, state: open,
-		author: author, judge: judge, bond: bond,
+		author: author, judges: named, bond: bond,
 		deadline: time.Now().Add(time.Duration(hours) * time.Hour),
 	}
 	statements.Set(key(s.id), s)
@@ -211,72 +139,52 @@ func challenge(cur realm, sent chain.Coins, id int) {
 	if caller == s.author {
 		panic("the author cannot challenge")
 	}
-	if caller == s.judge {
-		panic("the judge cannot challenge")
+	if has(s.judges, caller) {
+		panic("a judge cannot challenge")
 	}
 	if amount(sent) != s.bond {
 		panic("send exactly the bond of the statement")
 	}
 	s.challenger = caller
 	s.deadline = time.Now().Add(judgeTime)
-	if s.judge == "" {
-		s.jury = draw(s)
-	}
-	s.busy(1)
 	s.set(challenged)
 }
 
-// Judge decides a challenged statement. With a jury, two equal votes decide, and
-// those two share a fifth of the losing bond. The winner gets the rest.
+// Judge is how a named judge votes on a challenged statement. Once most of them
+// agree it is decided. They share a fifth of the losing bond for it, and the winner
+// gets the rest.
 func Judge(cur realm, id int, upheld bool) {
 	noCoins(cur.Previous().IsUser())
-	s, caller := must(id), cur.Previous().Address()
+	s, judge := must(id), cur.Previous().Address()
 	if s.state != challenged {
 		panic("there is nothing to decide")
 	}
 	if !time.Now().Before(s.deadline) {
 		panic("the time to decide is over")
 	}
-	majority := []address{}
-	if s.judge != "" {
-		if caller != s.judge {
-			panic("only the named judge can decide")
-		}
-	} else {
-		if !has(s.jury, caller) {
-			panic("only the drawn jurors can decide")
-		}
-		if has(s.yes, caller) || has(s.no, caller) {
-			panic("you already voted")
-		}
-		if upheld {
-			s.yes = append(s.yes, caller)
-			majority = s.yes
-		} else {
-			s.no = append(s.no, caller)
-			majority = s.no
-		}
-		if len(majority) <= jurySize/2 {
-			return
-		}
+	if !has(s.judges, judge) {
+		panic("only a named judge can decide")
 	}
-	winner, state := s.challenger, rejected
+	if has(s.yes, judge) || has(s.no, judge) {
+		panic("you already voted")
+	}
+	agree, winner, state := &s.no, s.challenger, rejected
 	if upheld {
-		winner, state = s.author, accepted
+		agree, winner, state = &s.yes, s.author, accepted
 	}
-	s.busy(-1)
+	*agree = append(*agree, judge)
+	if len(*agree) <= len(s.judges)/2 {
+		return
+	}
 	s.set(state)
 	if upheld {
 		record(cur, s, s.value)
 	}
-	fee := int64(0)
-	if len(majority) > 0 {
-		fee = s.bond / 5 / int64(len(majority))
+	fee := s.bond / 5 / int64(len(*agree))
+	for _, a := range *agree {
+		pay(cur, a, fee)
 	}
-	for _, juror := range majority {
-		pay(cur, juror, fee)
-	}
-	pay(cur, winner, 2*s.bond-fee*int64(len(majority)))
+	pay(cur, winner, 2*s.bond-fee*int64(len(*agree)))
 }
 
 // Settle closes a statement whose time is up. Anyone may call it. Without a
@@ -287,16 +195,15 @@ func Settle(cur realm, id int) {
 	if (s.state != open && s.state != challenged) || time.Now().Before(s.deadline) {
 		panic("the challenge period is not over")
 	}
-	if s.state == open {
-		s.set(accepted)
-		record(cur, s, s.value)
+	if s.state == challenged {
+		s.set(refunded)
 		pay(cur, s.author, s.bond)
+		pay(cur, s.challenger, s.bond)
 		return
 	}
-	s.busy(-1)
-	s.set(refunded)
+	s.set(accepted)
+	record(cur, s, s.value)
 	pay(cur, s.author, s.bond)
-	pay(cur, s.challenger, s.bond)
 }
 
 // Retract takes back a statement. If it was already accepted, its fact becomes
@@ -360,9 +267,8 @@ func must(id int) *statement {
 func Render(path string) string {
 	self := "/r/nym-kiniapp001/witness/v0"
 	out := "# Witness\n\nA person can report here what no realm can see, with a bond behind it. If nobody challenges the report in time, it becomes a fact that [Kini](/r/nym-kiniapp001/kini/v0) articles can use.\n\n" +
-		"If somebody does, the judge named by the author decides, or three jurors drawn from a pool of " + itoa(len(pool)) + ". Look at who that is before you rely on a report.\n\n" +
-		"<gno-button href=\"" + self + "$help&func=State\" label=\"Report something\" />\n" +
-		"<gno-button href=\"" + self + "$help&func=Join&.send=" + i64toa(Stake) + "ugnot\" label=\"Join the jury pool\" variant=\"outline\" />\n\n"
+		"If somebody does, most of the judges named by the author decide. Look at who they are before you rely on a report.\n\n" +
+		"<gno-button href=\"" + self + "$help&func=State\" label=\"Report something\" />\n\n"
 	if statements.Size() == 0 {
 		return out + "Nothing has been reported yet.\n"
 	}
@@ -371,13 +277,14 @@ func Render(path string) string {
 		s := v.(*statement)
 		out += "### " + itoa(s.id) + ". " + sanitize.InlineText(s.text) + "\n\n**" + sanitize.InlineText(s.value) + "**, says " + s.author.String() + "\n\n" +
 			"- State: " + s.state + "\n- Bond: " + i64toa(s.bond) + " ugnot\n"
-		if s.judge != "" {
-			out += "- Judge: " + s.judge.String() + "\n"
-		} else {
-			out += "- Decided by a drawn jury\n"
-		}
-		for _, juror := range s.jury {
-			out += "- Juror: " + juror.String() + "\n"
+		for _, judge := range s.judges {
+			did := ""
+			if has(s.yes, judge) {
+				did = ", upheld it"
+			} else if has(s.no, judge) {
+				did = ", rejected it"
+			}
+			out += "- Judge: " + judge.String() + did + "\n"
 		}
 		if s.state == open || s.state == challenged {
 			out += "- Until: " + s.deadline.UTC().Format(time.RFC3339) + "\n"

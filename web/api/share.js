@@ -4,17 +4,16 @@
 import { id, netOf, read, xml } from '../lib/chain.js'
 import { verdict } from './badge.js'
 
-const PICTURE = { 'TRUE': 'true', 'NO LONGER TRUE': 'false', 'UNSUPPORTED': 'false', 'STALE': 'stale' }
-
-export function sharePage(article, origin, href) {
+export function sharePage(article, origin, href, query = '') {
   const [text] = verdict(article, 0)
-  const worst = ['NO LONGER TRUE', 'UNSUPPORTED', 'STALE', 'NO DATA', 'TRUE'].find(s => article?.claims?.some(c => c.status === s))
   const title = article ? `${article.title} · Kini: ${text}` : 'Kini'
   const about = article ? article.claims.slice(0, 3).map(c => `${c.status}: ${c.text}`).join(' · ') : 'Articles that know when they stop being true'
-  const t = xml(title), d = xml(about), img = `${origin}/og/${PICTURE[worst] ?? 'none'}.png`
+  const t = xml(title), d = xml(about), img = article ? `${origin}/api/og?${query}` : `${origin}/og/none.png`
+  const oembed = `${origin}/api/oembed?url=${encodeURIComponent(`${origin}/s/${article?.id}${query.includes('net=') ? `?${query.split('&').find(q => q.startsWith('net='))}` : ''}`)}`
   return `<!doctype html><html lang="en"><meta charset="utf-8"><title>${t}</title>` +
     `<meta property="og:title" content="${t}"><meta property="og:description" content="${d}"><meta name="description" content="${d}">` +
-    `<meta property="og:image" content="${img}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">` +
+    (article ? `<link rel="alternate" type="application/json+oembed" href="${xml(oembed)}" title="${t}">` : '') +
+    `<meta property="og:image" content="${xml(img)}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">` +
     `<meta name="twitter:card" content="summary_large_image"><meta property="og:url" content="${xml(href)}">` +
     `<meta http-equiv="refresh" content="0;url=${xml(href)}"><p><a href="${xml(href)}">Read it on Kini</a></p></html>`
 }
@@ -24,7 +23,7 @@ export async function GET(request) {
   const href = `${url.origin}/${net === 'main' || net === 'onyx' ? `?net=${net}` : ''}#${a}`
   let article = null
   try { article = a ? await read(netOf(url), `json/${a}`) : null } catch {} // the visitor is sent on anyway
-  return new Response(sharePage(article, url.origin, href), { headers: {
+  return new Response(sharePage(article, url.origin, href, `a=${a}${net === 'main' || net === 'onyx' ? `&net=${net}` : ''}`), { headers: {
     'content-type': 'text/html; charset=utf-8',
     'cache-control': 'public, max-age=60, s-maxage=60',
     'content-security-policy': "default-src 'none'; img-src *",

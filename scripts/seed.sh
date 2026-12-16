@@ -44,13 +44,14 @@ call kini AddClaim "$id" "You can always get a coffee for 50000 or less" "$ns/ca
 terms=$("$gnokey" query vm/qrender -data "$ns/office/v0:" -remote "$REMOTE" | sed -n 's#.*kini/v0:a/\([0-9]*\)).*#\1#p')
 call kini AddConclusion "$id" "The office keeps buying its coffee here" "$terms.1"
 
-id=$(publish "How busy is this chain?" \
-"Right now {{$ns/sources/v0:validators}} validators secure this chain, {{$ns/sources/v0:registered-names}} names are registered, and {{$ns/sources/v0:wrapped-gnot}} GNOT is wrapped so that apps can use it.
+busy="How busy is this chain?"
+about="Right now {{$ns/sources/v0:validators}} validators secure this chain, {{$ns/sources/v0:registered-names}} names are registered, and {{$ns/sources/v0:wrapped-gnot}} GNOT is wrapped so that apps can use it.
 
-The [sources realm](/r/nym-kiniapp001/sources/v0) reads these numbers on chain. Anyone can refresh them, and no server is involved. A report older than 150,000 blocks, several days, is marked stale instead of being trusted.")
-call kini AddClaim "$id" "Between 10 and 100 validators secure the chain" "$ns/sources/v0:validators" within 10..100 $fresh
-call kini AddClaim "$id" "More than 100 names are registered" "$ns/sources/v0:registered-names" at-least 101 $fresh
-call kini AddClaim "$id" "At least 1000 GNOT is wrapped" "$ns/sources/v0:wrapped-gnot" at-least 1000 $fresh
+The [sources realm](/r/nym-kiniapp001/sources/v0) reads these numbers on chain. Anyone can refresh them, and no server is involved. A report older than 150,000 blocks, several days, is marked stale instead of being trusted."
+busyid=$(publish "$busy" "$about")
+call kini AddClaim "$busyid" "Between 10 and 100 validators secure the chain" "$ns/sources/v0:validators" within 10..100 $fresh
+call kini AddClaim "$busyid" "More than 100 names are registered" "$ns/sources/v0:registered-names" at-least 101 $fresh
+call kini AddClaim "$busyid" "At least 1000 GNOT is wrapped" "$ns/sources/v0:wrapped-gnot" at-least 1000 $fresh
 
 id=$(publish "Can you run a script with gnokey here?" \
 "The docs teach [maketx run](https://docs.gno.land/resources/gnokey), which sends a short Gno program instead of a single call. They add that a chain can limit it to a list of addresses, and that you should check the list first. This page checks it for you.
@@ -75,18 +76,34 @@ call kini AddConclusion "$id" "Votes count the way the constitution says" "$id.1
 names=$(publish "Are the Gno.land docs still right about names?" \
 "The page on [users and teams](https://docs.gno.land/resources/users-and-teams) said on 16 December 2026 that username-based namespaces are \"not currently supported\". The first claim below is that sentence, checked against the chain.
 
-Names do work today: {{$ns/sources/v0:registered-names}} of them are registered. Register one such as nym-alice123 in [r/sys/namereg](/r/sys/namereg/v0), then deploy under it. Kini itself lives under a registered name.")
+Names do work today: {{$ns/sources/v0:registered-names}} of them are registered. Register one such as nym-alice123 in [r/sys/namereg](/r/sys/namereg/v0), then deploy under it. Kini itself lives under a registered name. [claim 2]")
 call kini AddClaim "$names" "Docs: username-based namespaces are not supported (0 registered names)" "$ns/sources/v0:registered-names" is 0 $fresh
 call kini AddClaim "$names" "Anyone can register a name such as nym-alice123" "$ns/sources/v0:names-open" is yes $fresh
 call kini AddClaim "$names" "Only the holder of a name can deploy under it" "$ns/govern/v0:names-enforced" is yes $fresh
 call kini AddConclusion "$names" "You do not have to deploy under a raw g1 address" "!$names.1, $names.2"
+
+if [ "$CHAIN" != dev ]; then # a local chain has no GnoSwap
+id=$(publish "Are the GnoSwap docs still right about fees?" \
+"The [fees page](https://docs.gnoswap.io/core-concepts/fees) of GnoSwap names its prices, and governance can change them at any time. These claims compare that page with what the [pool](/r/gnoswap/pool), [router](/r/gnoswap/router) and [staker](/r/gnoswap/staker) realms charge now.
+
+The main pool holds {{$ns/pools/v0:gnot-in-gns-pool}} GNOT, and one GNOT buys {{$ns/pools/v0:gns-per-gnot}} GNS there. A single large swap can move that price, so do not build on it.
+
+The article also names the code it was written for. If GnoSwap replaces it, that line stops holding, and everything here needs a new look. This is not financial advice.")
+call kini AddClaim "$id" "Creating a pool costs 100 GNS" "$ns/pools/v0:creation-fee-gns" is 100 $slow
+call kini AddClaim "$id" "GnoSwap keeps 1% of the swap fees you collect" "$ns/pools/v0:withdrawal-fee-bps" is 100 $slow
+call kini AddClaim "$id" "A swap through the router costs 0.15% (15 basis points)" "$ns/pools/v0:router-fee-bps" is 15 $slow
+call kini AddClaim "$id" "GnoSwap keeps 1% of your staking rewards" "$ns/pools/v0:unstaking-fee-bps" is 100 $slow
+call kini AddClaim "$id" "The pools run the code this article describes, pool/v1" "$ns/pools/v0:pool-code" is gno.land/r/gnoswap/pool/v1 $slow
+call kini AddConclusion "$id" "The fees page is up to date" "$id.1, $id.2, $id.3, $id.4, $id.5"
+call kini Pick "$id" true
+fi
 
 id=$(publish "Break this article yourself" \
 "This article is about one number, kept in the [sandbox realm](/r/nym-kiniapp001/sandbox/v0). Anyone can change it. Right now it is **{{$ns/sandbox/v0:number}}**, and it has been changed {{$ns/sandbox/v0:uses}} times.
 
 The number is 10 or less, so the sandbox is calm. [claim 1]
 
-Set it to 11 and come back. The first claim breaks, the conclusion that rests on it breaks too, and on Kini's site the paragraph above is struck out. Set it back to 7 and all of it holds again. Nobody edits this page.")
+Set it to 11 and come back. The first claim breaks, the conclusion that rests on it breaks too, and the paragraph above is struck out. Set it back to 7 and all of it holds again. Nobody edits this page.")
 call kini AddClaim "$id" "The number is 10 or less" "$ns/sandbox/v0:number" at-most 10 0
 call kini AddConclusion "$id" "The sandbox is calm" "$id.1"
 call kini Pick "$id" true
@@ -103,21 +120,35 @@ SEND=500000ugnot call pledge Lock "$payee" "$id" 1 720
 id=$(publish "Seberapa sibuk chain ini?" \
 "Saat ini {{$ns/sources/v0:validators}} validator menjaga chain ini, dan {{$ns/sources/v0:registered-names}} nama sudah terdaftar. Angka ini dibaca langsung dari chain setiap kali halaman ini dibuka.
 
-Klaim di bawah memeriksa tulisan ini terus-menerus. Kalau jumlah validator keluar dari rentang 10 sampai 100, statusnya berubah sendiri, dan paragraf ini dicoret di situs Kini, tanpa ada yang menyunting halaman ini. [claim 1]")
+Klaim di bawah memeriksa tulisan ini terus-menerus. Kalau jumlah validator keluar dari rentang 10 sampai 100, statusnya berubah sendiri, dan paragraf ini dicoret, tanpa ada yang menyunting halaman ini. [claim 1]
+
+[Read this in English](/r/nym-kiniapp001/kini/v0:a/$busyid)")
+call kini Edit "$busyid" "$busy" "$about
+
+[Baca dalam bahasa Indonesia](/r/nym-kiniapp001/kini/v0:a/$id)"
 call kini AddClaim "$id" "Ada 10 sampai 100 validator" "$ns/sources/v0:validators" within 10..100 $fresh
 call kini AddClaim "$id" "Lebih dari 100 nama sudah terdaftar" "$ns/sources/v0:registered-names" at-least 101 $fresh
 
+id=$(publish "What does it take to run a validator here?" \
+"Registering as a validator operator costs **{{$ns/govern/v0:validator-fee}} ugnot** right now. The fee is a setting that GovDAO can change by vote, so a guide that says it is free can become wrong overnight. [claim 1]
+
+A validator can replace its signing key once every {{$ns/govern/v0:key-rotation-blocks}} blocks. {{$ns/sources/v0:validators}} validators are active. Registering does not make you one: GovDAO votes on the active set.
+
+These numbers come from [r/sys/params](/r/sys/params) and [r/sys/validators](/r/sys/validators/v0).")
+call kini AddClaim "$id" "Registering as a validator operator is free" "$ns/govern/v0:validator-fee" is 0 $fresh
+call kini AddClaim "$id" "A signing key can be replaced once every 600 blocks" "$ns/govern/v0:key-rotation-blocks" is 600 $fresh
+
+id=$(publish "Is the Gnome Tavern hackathon still open?" \
+"Entries need a link to a realm on mainnet before the deadline below. A deadline is the one kind of claim that needs no data: it holds until its moment, and from then on this page says so by itself. [claim 1]")
+call kini AddDeadline "$id" "Mainnet links can still be added to an entry" 2026-12-18T01:00:00Z
+
 [ "$CHAIN" = dev ] && exit 0
-id=$(publish "Are the GnoSwap docs still right about fees?" \
-"The [fees page](https://docs.gnoswap.io/core-concepts/fees) of GnoSwap names its prices, and governance can change them at any time. These claims compare that page with what the [pool](/r/gnoswap/pool), [router](/r/gnoswap/router) and [staker](/r/gnoswap/staker) realms charge now.
+share=$(call derive Define "Wrapped GNOT that sits in the main GnoSwap pool, in percent" "$ns/pools/v0:gnot-in-gns-pool" percent-of "$ns/sources/v0:wrapped-gnot" $slow | sed -n 's/^(\([0-9]*\) int)$/\1/p')
+call derive Report "$share"
+id=$(publish "How much of the wrapped GNOT sits in GnoSwap?" \
+"**{{$ns/derive/v0:d-$share}}%** of all wrapped GNOT is in the GNOT and GNS pool of GnoSwap: {{$ns/pools/v0:gnot-in-gns-pool}} of {{$ns/sources/v0:wrapped-gnot}} GNOT.
 
-The main pool holds {{$ns/pools/v0:gnot-in-gns-pool}} GNOT, and one GNOT buys {{$ns/pools/v0:gns-per-gnot}} GNS there. A single large swap can move that price, so do not build on it.
+No realm reports that percentage. The [derive realm](/r/nym-kiniapp001/derive/v0) works it out from two facts that other realms report, and refuses to do so when one of them is old. A claim can rest on it like on any other fact.
 
-The article also names the code it was written for. If GnoSwap replaces it, that line stops holding, and everything here needs a new look. This is not financial advice.")
-call kini AddClaim "$id" "Creating a pool costs 100 GNS" "$ns/pools/v0:creation-fee-gns" is 100 $slow
-call kini AddClaim "$id" "GnoSwap keeps 1% of the swap fees you collect" "$ns/pools/v0:withdrawal-fee-bps" is 100 $slow
-call kini AddClaim "$id" "A swap through the router costs 0.15% (15 basis points)" "$ns/pools/v0:router-fee-bps" is 15 $slow
-call kini AddClaim "$id" "GnoSwap keeps 1% of your staking rewards" "$ns/pools/v0:unstaking-fee-bps" is 100 $slow
-call kini AddClaim "$id" "The pools run the code this article describes, pool/v1" "$ns/pools/v0:pool-code" is gno.land/r/gnoswap/pool/v1 $slow
-call kini AddConclusion "$id" "The fees page is up to date" "$id.1, $id.2, $id.3, $id.4, $id.5"
-call kini Pick "$id" true
+This is not financial advice.")
+call kini AddClaim "$id" "Most wrapped GNOT is somewhere else" "$ns/derive/v0:d-$share" at-most 50 $slow

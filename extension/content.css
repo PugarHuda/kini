@@ -1,0 +1,5 @@
+.kini-mark{font:700 .75em/1 system-ui,sans-serif;text-decoration:none!important;border-radius:3px;padding:.1em .35em;color:#fff!important}
+.kini-mark.kini-fits{background:#0b6e4f}.kini-mark.kini-not{background:#c8102e}
+.kini-panel{position:fixed;right:1rem;bottom:1rem;z-index:9999;width:20rem;max-height:60vh;overflow:auto;padding:1rem;font:14px/1.45 system-ui,sans-serif;color:#14213a;background:#fff;border:1px solid #d5dce6;border-radius:6px;box-shadow:0 4px 16px #0003}
+.kini-panel p{margin:.5rem 0 0}.kini-panel ul{margin:.25rem 0 0;padding-left:1rem}.kini-panel .kini-fits{color:#0b6e4f}.kini-panel .kini-not{color:#c8102e}
+.kini-panel button{margin-top:.75rem;font:inherit;color:inherit;background:none;border:1px solid;border-radius:4px;padding:.2rem .6rem;cursor:pointer}

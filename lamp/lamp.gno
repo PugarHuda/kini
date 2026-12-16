@@ -32,13 +32,15 @@ var (
 		"sources validators", "govern proposals", "sources registered-names", "govern t1-votes",
 		"sources wrapped-gnot", "govern t2-votes", "sources names-open", "govern t3-votes",
 		"govern t1-target", "govern names-enforced", "govern run-allowlist", "govern code",
+		"govern validator-fee", "govern key-rotation-blocks",
 	}
 	job uint64
-)
 
-// owner is the Kini wallet, the same on every network. It can stop the job and
-// gets back what is left of its balance.
-const owner = address("g15qvlxrwtsh86nwj5rwzdyyqlaxnkcewnujlzlx")
+	// owner can stop the job and gets back what is left of its balance. It starts
+	// as the Kini wallet, the same on every network.
+	owner   = address("g15qvlxrwtsh86nwj5rwzdyyqlaxnkcewnujlzlx")
+	offered address
+)
 
 func init(cur realm) {
 	job = registry.Register(cross(cur), jobName, 0, every, reward, refresh)
@@ -59,9 +61,24 @@ func Start(cur realm) {
 	job = registry.Register(cross(cur), jobName, 0, every, reward, refresh)
 }
 
+// OfferOwnership lets to become the owner by calling AcceptOwnership, for example
+// a multisig. The second step shows that somebody holds that key.
+func OfferOwnership(cur realm, to address) {
+	mustOwn(cur.Previous().Address())
+	offered = to
+}
+
+// AcceptOwnership makes the caller the owner, if it was offered to them.
+func AcceptOwnership(cur realm) {
+	if cur.Previous().Address() != offered {
+		panic("the lamp was not offered to you")
+	}
+	owner, offered = offered, ""
+}
+
 func mustOwn(caller address) {
 	if caller != owner {
-		panic("only the Kini wallet can do this")
+		panic("only the owner of the lamp can do this")
 	}
 }
 
@@ -81,8 +98,14 @@ func refresh(cur realm, id uint64) error {
 
 func turn(now int64) string { return turns[now/every%int64(len(turns))] }
 
-// Render shows whose turn it is and how to keep the job going.
-func Render(_ string) string {
+// Render shows whose turn it is and how to keep the job going. The path "json" has
+// the same for programs.
+func Render(path string) string {
+	if path == "json" {
+		return `{"job":` + strconv.FormatUint(job, 10) + `,"running":` + strconv.FormatBool(registry.Exists(job)) +
+			`,"balance":` + strconv.FormatInt(registry.Balance(job), 10) + `,"reward":` + strconv.Itoa(reward) + `,"every":` + strconv.Itoa(every) +
+			`,"next":` + strconv.FormatInt(registry.NextDue(job), 10) + `,"turn":"` + turn(time.Now().Unix()) + `","turns":["` + strings.Join(turns, `","`) + `"]}`
+	}
 	at := strings.TrimPrefix(registry.Path(), "gno.land")
 	if !registry.Exists(job) {
 		return "# Kini lamp\n\nThe job is stopped, so nothing refreshes the facts on a schedule. Anyone can still refresh one by hand.\n"

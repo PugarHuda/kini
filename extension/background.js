@@ -1,0 +1,25 @@
+// Reads Kini through a public node. The page itself is never sent anywhere: the
+// facts come in, and the matching happens in the tab.
+const NETS = {
+  main: { v: 'v0', rpc: 'https://rpc.gno.land', site: 'https://kini-live.vercel.app/?net=main' },
+  onyx: { v: 'v4', rpc: 'https://rpc.onyx.testnets.gno.land', site: 'https://kini-live.vercel.app/?net=onyx' },
+}
+
+async function read(net, path) {
+  const data = '0x' + [...new TextEncoder().encode(`gno.land/r/nym-kiniapp001/kini/${net.v}:${path}`)].map(b => b.toString(16).padStart(2, '0')).join('')
+  const out = (await (await fetch(`${net.rpc}/abci_query?path=%22vm/qrender%22&data=${data}`)).json()).result?.response?.ResponseBase
+  if (!out?.Data) throw new Error('Kini is not on this chain yet')
+  return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(out.Data), c => c.charCodeAt(0))))
+}
+
+async function load(page) {
+  const name = (await chrome.storage.sync.get({ net: 'onyx' })).net, net = NETS[name] ?? NETS.onyx
+  const [facts, index] = await Promise.all([read(net, 'json/f'), read(net, 'json')])
+  const full = await Promise.all(index.articles.slice(0, 30).map(a => read(net, `json/${a.id}`)))
+  return { facts, site: net.site, articles: full.filter(a => a.body.includes(page)).map(a => ({ id: a.id, title: a.title, claims: a.claims.map(c => ({ text: c.text, status: c.status })) })) }
+}
+
+chrome.runtime.onMessage.addListener((message, _, reply) => {
+  load(String(message.page)).then(reply, err => reply({ error: err.message }))
+  return true // the answer comes later
+})

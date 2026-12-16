@@ -10,7 +10,7 @@ gno=${GNO:-gno}
 cd "$(dirname "$0")/.."
 src=$PWD
 ws=$(cd "$GNOROOT" && pwd)/examples/gno.land
-pkgs="${PKGS:-p/claim r/kini r/cafe r/office r/sources r/govern r/pledge r/notes r/panel r/witness r/sandbox}"
+pkgs="${PKGS:-p/claim r/kini r/cafe r/office r/sources r/govern r/pledge r/notes r/panel r/witness r/sandbox r/derive r/tipjar r/vault}"
 lamplighter=$ws/r/g1zjumaghw5cgzhyj46eygvd452p6the6n56dppx/lamplighter/registry/v2
 [ -z "${PKGS:-}" ] && [ -d "$ws/r/gnoswap/pool" ] && [ -d "$lamplighter" ] && pkgs="$pkgs r/pools r/lamp"
 trap 'rm -rf "$ws/p/nym-kiniapp001" "$ws/r/nym-kiniapp001"' EXIT
@@ -18,7 +18,9 @@ rm -rf "$ws/p/nym-kiniapp001" "$ws/r/nym-kiniapp001"
 for pkg in $pkgs; do
   dir=$ws/${pkg%%/*}/nym-kiniapp001/${pkg#*/}/v0
   mkdir -p "$dir"
-  cp "$src/${pkg#*/}"/* "$dir/"
+  from=$src/${pkg#*/}
+  [ -d "$from" ] || from=$src/examples/${pkg#*/}
+  cp "$from"/* "$dir/"
 done
 cd "$ws/.."
 for pkg in $pkgs; do

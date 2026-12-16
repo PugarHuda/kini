@@ -1,13 +1,15 @@
 // node web/lib/check.mjs: everything in api/, without a network.
 import assert from 'node:assert/strict'
-import { svg, verdict } from '../api/badge.js'
+import { lasting, svg, verdict } from '../api/badge.js'
 import { card } from '../api/card.js'
 import { sharePage } from '../api/share.js'
 import { report } from '../api/check.js'
 import { reviews } from '../api/claimreview.js'
 import { atom, changesOf } from '../api/feed.js'
 import { answer } from '../api/mcp.js'
-import { id, plain, xml } from './chain.js'
+import { oembed, target } from '../api/oembed.js'
+import { id, plain, readIndex, xml } from './chain.js'
+import { holds, sentences, suggest } from './suggest.js'
 
 const claims = [{ n: 1, status: 'TRUE', text: 'a\nb', now: '5' }, { n: 2, status: 'STALE', text: 'c' }, { n: 4, status: 'NO LONGER TRUE', text: 'd' }]
 assert.equal(verdict({ claims })[0], '1 of 3 no longer true')
@@ -33,7 +35,7 @@ for (const [q, want] of [['12', 12], ['0', 0], ['1x', 0], ['-1', 0], ['', 0]]) a
 
 const ask = (method, params, more = {}) => answer({ jsonrpc: '2.0', id: 1, method, params, ...more }, async (_, path) => path === 'json/2' ? { id: 2, body: '{{a:b}}', live: [{ fact: 'a:b', value: '9' }], claims } : null)
 assert.equal((await ask('initialize', { protocolVersion: '2025-06-18' })).result.protocolVersion, '2025-06-18')
-assert.equal((await ask('tools/list')).result.tools.length, 4)
+assert.equal((await ask('tools/list')).result.tools.length, 5)
 assert.equal(JSON.parse((await ask('tools/call', { name: 'read_article', arguments: { article: 2 } })).result.content[0].text).body, '9')
 assert.equal((await ask('tools/call', { name: 'read_article', arguments: { article: '2/../x' } })).result.isError, true)
 assert.equal((await ask('tools/call', { name: 'constructor' })).error.code, -32602)
@@ -48,7 +50,35 @@ for (const page of [card(evil, 0, 'https://kini-live.vercel.app/#1'), sharePage(
 }
 assert.ok(card(evil, 0, 'x').includes('#c8102e'))
 assert.ok(card(null, 0, 'x').includes('No such article'))
-assert.ok(sharePage(evil, 'https://o', 'https://o/#1').includes('https://o/og/false.png'))
-assert.ok(sharePage({ title: 't', claims: [{ n: 1, status: 'TRUE', text: 'a' }] }, 'https://o', 'h').includes('/og/true.png'))
+assert.ok(sharePage(evil, 'https://o', 'https://o/#1', 'a=1&net=main').includes('content="https://o/api/og?a=1&#38;net=main"'))
 assert.ok(sharePage(null, 'https://o', 'h').includes('/og/none.png'))
+
+assert.deepEqual(lasting([{ author: 'g1x', claims: [{ status: 'TRUE', since: 90 }, { status: 'TRUE', since: 70 }, { status: 'STALE', since: 1 }] }], 100, 'g1x')[0], '2 claims true for 20 blocks on average')
+assert.equal(lasting([], 100, 'g1x')[0], 'no true claims')
+
+assert.deepEqual(target('https://o/s/7?net=onyx', 'https://o'), { a: 7, net: 'onyx' })
+assert.deepEqual(target('https://o/?net=evil#7', 'https://o'), { a: 7, net: null })
+for (const bad of ['https://p/s/7', 'https://o/s/7x', 'https://o/api/card?a=7', 'nope', '']) assert.equal(target(bad, 'https://o'), null)
+const embed = oembed(evil, { a: 1, net: null }, 'https://o', 300, NaN)
+assert.equal(embed.width, 300)
+assert.ok(!/<img|<script/.test(embed.html))
+
+// The matcher, on sentences from real docs.
+const onChain = [
+  { id: 1, key: 'r:validators', value: '17' }, { id: 2, key: 'r:registered-names', value: '172' }, { id: 3, key: 'r:router-fee-bps', value: '15' },
+  { id: 4, key: 'r:names-open', value: 'yes' }, { id: 5, key: 'r:t1-votes', value: '3' }, { id: 6, key: 'r:run-allowlist', value: '3' },
+  { id: 7, key: 'r:creation-fee-gns', value: '100' }, { id: 8, key: 'r:t2-votes', value: '2' }, { id: 9, key: 'r:empty', value: '' }]
+const found = text => suggest(text, onChain).map(s => s.fact ? [s.fact.slice(2), s.op, s.want, s.holds] : null)
+assert.deepEqual(found('The chain is secured by at least 20 validators.'), [['validators', 'at-least', '20', false]])
+assert.deepEqual(found('More than 100 names are registered.'), [['registered-names', 'at-least', '101', true]])
+assert.deepEqual(found('A swap through the router costs a fee of 0.15%.'), [['router-fee-bps', 'is', '15', true]])
+assert.deepEqual(found('Each T1 member has 3 votes. Each T2 member has 1 vote.'), [['t1-votes', 'is', '3', true], ['t2-votes', 'is', '1', false]])
+assert.deepEqual(found('You cannot register a username yet.'), [['names-open', 'is', 'no', false]])
+assert.deepEqual(found('Creating a pool costs 100 GNS as a fee.'), [['creation-fee-gns', 'is', '100', true]])
+assert.deepEqual(found('We had 42 pancakes for breakfast.'), [null])
+assert.deepEqual(found('A quiet sentence about the weather.'), [])
+assert.deepEqual(sentences('# Title here\n\nOne is here. Two is here.\n```\ncode 5\n```'), ['Title here', 'One is here.', 'Two is here.'])
+assert.ok(holds('1.50', 'is', '1.5') && !holds('', 'is', '0') && holds('yes', 'is', 'yes'))
+const pages = { json: { articles: [3], more: true }, 'json?page=2': { articles: [2], more: true }, 'json?page=3': { articles: [1], more: false } }
+assert.deepEqual((await readIndex(null, async (_, path) => structuredClone(pages[path]))).articles, [3, 2, 1])
 console.log('ok')

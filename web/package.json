@@ -1,1 +1,1 @@
-{ "private": true, "type": "module" }
+{"private":true,"type":"module","dependencies":{"@vercel/og":"^1.1.0"}}

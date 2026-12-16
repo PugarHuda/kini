@@ -146,3 +146,32 @@ func TestPropertiesHoldForManyNumbers(t *testing.T) {
 		}
 	}
 }
+
+// TestSpecTables checks every row of the tables in SPEC.md. Change both together.
+func TestSpecTables(t *testing.T) {
+	all := []Status{True, False, Stale, NoData, Unsupported}
+	// table 2: "!" in front of a claim
+	for i, want := range []Status{False, True, Stale, NoData, Unsupported} {
+		if got := Not(all[i]); got != want {
+			t.Errorf("Not(%v) = %v, want %v", all[i], got, want)
+		}
+	}
+	// table 3: a conclusion on two claims, row by row
+	want := [][]Status{
+		{True, Unsupported, Stale, NoData, Unsupported},
+		{Unsupported, Unsupported, Unsupported, Unsupported, Unsupported},
+		{Stale, Unsupported, Stale, NoData, Unsupported},
+		{NoData, Unsupported, NoData, NoData, Unsupported},
+		{Unsupported, Unsupported, Unsupported, Unsupported, Unsupported},
+	}
+	for i, a := range all {
+		for j, b := range all {
+			if got := Conclude(a, b); got != want[i][j] {
+				t.Errorf("Conclude(%v, %v) = %v, want %v", a, b, got, want[i][j])
+			}
+			if Conclude(a, b) != Conclude(b, a) || Conclude(a, b) != Conclude(a, b, b) {
+				t.Errorf("the order or a repeat of %v and %v matters", a, b)
+			}
+		}
+	}
+}

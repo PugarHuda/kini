@@ -16,7 +16,7 @@ trap 'rm -rf "$tmp"' EXIT
 
 live() { "$gnokey" query vm/qpkgmeta_json -data "$1" -remote "$REMOTE" 2>/dev/null | grep -q '"status":"live"'; }
 
-for pkg in p/claim r/kini r/cafe r/sandbox r/office r/sources r/pools r/govern r/lamp r/pledge r/notes r/panel r/witness; do
+for pkg in p/claim r/kini r/cafe r/sandbox r/office r/sources r/pools r/govern r/lamp r/pledge r/derive r/notes r/panel r/witness; do
   name=${pkg#*/}
   path=gno.land/${pkg%%/*}/nym-kiniapp001/$name/v0
   if live "$path"; then echo "$path is already live"; continue; fi

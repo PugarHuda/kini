@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "Kini for the gno.land docs",
+  "version": "1.0.0",
+  "description": "Marks the sentences in the gno.land docs that the chain can check, and says whether they fit right now.",
+  "icons": { "128": "icon.png" },
+  "host_permissions": ["https://rpc.gno.land/*", "https://rpc.onyx.testnets.gno.land/*"],
+  "permissions": ["storage"],
+  "options_ui": { "page": "options.html" },
+  "content_scripts": [{ "matches": ["https://docs.gno.land/*", "https://docs.gnoswap.io/*"], "js": ["content.js"], "css": ["content.css"] }],
+  "background": { "service_worker": "background.js" },
+  "web_accessible_resources": [{ "resources": ["suggest.js"], "matches": ["https://docs.gno.land/*", "https://docs.gnoswap.io/*"] }]
+}

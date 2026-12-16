@@ -17,7 +17,7 @@ import (
 const maxScan = 200 // proposals counted per call
 
 var (
-	names     = []string{"t1-votes", "t2-votes", "t3-votes", "t1-target", "proposals", "names-enforced", "run-allowlist", "code"}
+	names     = []string{"t1-votes", "t2-votes", "t3-votes", "t1-target", "proposals", "names-enforced", "run-allowlist", "code", "validator-fee", "key-rotation-blocks"}
 	proposals int64 // counted so far; they are numbered without gaps
 )
 
@@ -72,6 +72,10 @@ func read(name string) string {
 		return strconv.Itoa(len(params.GetRunSubmitters()))
 	case "code":
 		return strings.Join(dao.AllowedDAOs(), " ")
+	case "validator-fee": // ugnot, to register as a validator operator
+		return strconv.FormatUint(params.GetValoperRegisterFee(), 10)
+	case "key-rotation-blocks": // between two changes of a validator's signing key
+		return strconv.FormatInt(params.GetValoperRotationPeriodBlocks(), 10)
 	}
 	panic("no such fact: " + name)
 }
@@ -92,7 +96,8 @@ func tier(name string) memberstore.Tier {
 func Render(_ string) string {
 	about := []string{"Votes of a T1 member", "Votes of a T2 member, before the cap", "Votes of a T3 member, before the cap",
 		"The fewest T1 members GovDAO aims for", "Proposals made so far, at the last report", "Only the holder of a name can deploy under it",
-		"Addresses that may use `maketx run`; 0 means everybody", "The code that runs GovDAO now"}
+		"Addresses that may use `maketx run`; 0 means everybody", "The code that runs GovDAO now",
+		"Fee in ugnot to register as a validator operator", "Blocks between two changes of a validator's signing key"}
 	out := "# GovDAO facts for Kini\n\nRead from the code of [GovDAO](/r/gov/dao):\n\n| Fact | Value | Meaning |\n|---|---|---|\n"
 	for i, name := range names {
 		out += "| " + name + " | " + read(name) + " | " + about[i] + " |\n"

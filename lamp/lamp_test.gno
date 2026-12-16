@@ -44,11 +44,11 @@ func TestEveryTurnReports(cur realm, t *testing.T) {
 	uassert.Equal(t, len(turns)-1, ran)
 }
 
-// Only the Kini wallet can stop the job and take back what is left,
-// and start it again.
+// Only the owner can stop the job and take back what is left, start it again, and
+// hand it over.
 func TestOnlyTheDeployerStopsTheJob(cur realm, t *testing.T) {
 	testing.SetRealm(testing.NewUserRealm(testutils.TestAddress("alice")))
-	uassert.AbortsWithMessage(t, cur, "only the Kini wallet can do this", func() { Stop(cross(cur)) })
+	uassert.AbortsWithMessage(t, cur, "only the owner of the lamp can do this", func() { Stop(cross(cur)) })
 	testing.SetRealm(testing.NewUserRealm(owner))
 	Stop(cross(cur))
 	uassert.False(t, registry.Exists(job))
@@ -56,4 +56,12 @@ func TestOnlyTheDeployerStopsTheJob(cur realm, t *testing.T) {
 	Start(cross(cur))
 	uassert.True(t, registry.Exists(job))
 	uassert.AbortsWithMessage(t, cur, "the job is running already", func() { Start(cross(cur)) })
+	uassert.True(t, strings.Contains(Render("json"), `"running":true,"balance":0,"reward":40000,"every":10800,`))
+
+	bob := testutils.TestAddress("bob")
+	OfferOwnership(cross(cur), bob)
+	uassert.AbortsWithMessage(t, cur, "the lamp was not offered to you", func() { AcceptOwnership(cross(cur)) })
+	testing.SetRealm(testing.NewUserRealm(bob))
+	AcceptOwnership(cross(cur))
+	Stop(cross(cur))
 }

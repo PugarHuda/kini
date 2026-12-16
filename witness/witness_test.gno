@@ -3,6 +3,7 @@ package witness
 import (
 	"chain"
 	"chain/banker"
+	"strings"
 	"testing"
 	"time"
 
@@ -17,7 +18,16 @@ var (
 	alice = testutils.TestAddress("alice")
 	bob   = testutils.TestAddress("bob")
 	judge = testutils.TestAddress("judge")
+	three = []address{testutils.TestAddress("j1"), testutils.TestAddress("j2"), testutils.TestAddress("j3")}
 )
+
+func list(judges []address) string {
+	out := []string{}
+	for _, a := range judges {
+		out = append(out, a.String())
+	}
+	return strings.Join(out, ", ")
+}
 
 func coins(n int64) chain.Coins { return chain.Coins{{"ugnot", n}} }
 
@@ -41,7 +51,7 @@ func TestUnchallengedStatementBecomesAFact(cur realm, t *testing.T) {
 	testing.SetOriginCaller(alice)
 	before := balance(alice)
 	sendAlong(MinBond)
-	id := State(cross(cur), "Rain in Jakarta on 16 December", "yes", judge, 1)
+	id := State(cross(cur), "Rain in Jakarta on 16 December", "yes", judge.String(), 1)
 	testing.SetOriginSend(nil)
 	uassert.AbortsWithMessage(t, cur, "the challenge period is not over", func() { Settle(cross(cur), id) })
 	uassert.Equal(t, "", fact(id))
@@ -62,7 +72,7 @@ func TestJudgeSettlesAChallenge(cur realm, t *testing.T) {
 		testing.SetRealm(testing.NewUserRealm(alice))
 		testing.SetOriginCaller(alice)
 		sendAlong(MinBond)
-		id := State(cross(cur), "s", "yes", judge, 1)
+		id := State(cross(cur), "s", "yes", judge.String(), 1)
 		testing.SetOriginSend(nil)
 		uassert.AbortsWithMessage(t, cur, "the author cannot challenge", func() { challenge(cross(cur), coins(MinBond), id) })
 
@@ -72,7 +82,7 @@ func TestJudgeSettlesAChallenge(cur realm, t *testing.T) {
 		sendAlong(MinBond)
 		Challenge(cross(cur), id)
 		testing.SetOriginSend(nil)
-		uassert.AbortsWithMessage(t, cur, "only the named judge can decide", func() { Judge(cross(cur), id, false) })
+		uassert.AbortsWithMessage(t, cur, "only a named judge can decide", func() { Judge(cross(cur), id, false) })
 
 		testing.SetRealm(testing.NewUserRealm(alice))
 		testing.SetOriginCaller(alice)
@@ -83,10 +93,10 @@ func TestJudgeSettlesAChallenge(cur realm, t *testing.T) {
 		testing.SetOriginCaller(judge)
 		Judge(cross(cur), id, upheld)
 		if upheld {
-			uassert.Equal(t, a+2*MinBond, balance(alice))
+			uassert.Equal(t, a+2*MinBond-MinBond/5, balance(alice))
 			uassert.Equal(t, "yes", fact(id))
 		} else {
-			uassert.Equal(t, b+2*MinBond, balance(bob))
+			uassert.Equal(t, b+2*MinBond-MinBond/5, balance(bob))
 			uassert.Equal(t, "", fact(id))
 		}
 		uassert.AbortsWithMessage(t, cur, "there is nothing to decide", func() { Judge(cross(cur), id, upheld) })
@@ -98,7 +108,7 @@ func TestSilentJudgeMeansRefunds(cur realm, t *testing.T) {
 	testing.SetOriginCaller(alice)
 	a, b := balance(alice), balance(bob)
 	sendAlong(MinBond)
-	id := State(cross(cur), "s", "yes", judge, 1)
+	id := State(cross(cur), "s", "yes", judge.String(), 1)
 	testing.SetOriginSend(nil)
 	testing.SetRealm(testing.NewUserRealm(bob))
 	testing.SetOriginCaller(bob)
@@ -117,58 +127,40 @@ func TestSilentJudgeMeansRefunds(cur realm, t *testing.T) {
 func TestStateRefusesBadInput(cur realm, t *testing.T) {
 	testing.SetRealm(testing.NewUserRealm(alice))
 	testing.SetOriginCaller(alice)
-	uassert.AbortsWithMessage(t, cur, "send a bond of 100000 to 10000000 ugnot", func() { state(cross(cur), coins(MinBond-1), "s", "v", judge, 1) })
-	uassert.AbortsWithMessage(t, cur, "send a bond of 100000 to 10000000 ugnot", func() { state(cross(cur), coins(MaxBond+1), "s", "v", judge, 1) })
+	uassert.AbortsWithMessage(t, cur, "send a bond of 100000 to 10000000 ugnot", func() { state(cross(cur), coins(MinBond-1), "s", "v", judge.String(), 1) })
+	uassert.AbortsWithMessage(t, cur, "send a bond of 100000 to 10000000 ugnot", func() { state(cross(cur), coins(MaxBond+1), "s", "v", judge.String(), 1) })
 	sent := coins(MinBond)
-	uassert.AbortsWithMessage(t, cur, "the judge must be somebody else", func() { state(cross(cur), sent, "s", "v", alice, 1) })
-	uassert.AbortsWithMessage(t, cur, "the judge must be a valid address, or empty for a jury", func() { state(cross(cur), sent, "s", "v", address("x"), 1) })
-	uassert.AbortsWithMessage(t, cur, "the statement and the value must each be one line of 1 to 120 bytes", func() { state(cross(cur), sent, "s", "a\nb", judge, 1) })
-	uassert.AbortsWithMessage(t, cur, "leave 1 to 168 hours for a challenge", func() { state(cross(cur), sent, "s", "v", judge, 0) })
-	uassert.AbortsWithMessage(t, cur, "send ugnot only", func() { state(cross(cur), chain.Coins{{"other", MinBond}}, "s", "v", judge, 1) })
+	uassert.AbortsWithMessage(t, cur, "the judges must be other people", func() { state(cross(cur), sent, "s", "v", alice.String(), 1) })
+	uassert.AbortsWithMessage(t, cur, "every judge must be a valid address", func() { state(cross(cur), sent, "s", "v", "", 1) })
+	uassert.AbortsWithMessage(t, cur, "a judge is listed twice", func() { state(cross(cur), sent, "s", "v", list([]address{judge, bob, bob}), 1) })
+	uassert.AbortsWithMessage(t, cur, "name 1, 3 or 5 judges", func() { state(cross(cur), sent, "s", "v", list([]address{judge, bob}), 1) })
+	uassert.AbortsWithMessage(t, cur, "the statement and the value must each be one line of 1 to 120 bytes", func() { state(cross(cur), sent, "s", "a\nb", judge.String(), 1) })
+	uassert.AbortsWithMessage(t, cur, "leave 1 to 168 hours for a challenge", func() { state(cross(cur), sent, "s", "v", judge.String(), 0) })
+	uassert.AbortsWithMessage(t, cur, "send ugnot only", func() { state(cross(cur), chain.Coins{{"other", MinBond}}, "s", "v", judge.String(), 1) })
 }
 
-func TestAJuryDecidesIfTheAuthorAsksForOne(cur realm, t *testing.T) {
+func TestMostOfThreeJudgesDecide(cur realm, t *testing.T) {
 	for _, upheld := range []bool{true, false} {
-		// The author and the challenger are in the pool too, and must not be drawn.
-		everyone := []address{alice, bob, testutils.TestAddress("j1"), testutils.TestAddress("j2"), testutils.TestAddress("j3")}
-		for _, a := range everyone {
-			testing.SetRealm(testing.NewUserRealm(a))
-			testing.SetOriginCaller(a)
-			sendAlong(Stake)
-			Join(cross(cur))
-			testing.SetOriginSend(nil)
-		}
-		uassert.AbortsWithMessage(t, cur, "you are in the jury pool already", func() { join(cross(cur), coins(Stake)) })
-
 		testing.SetRealm(testing.NewUserRealm(alice))
-		testing.SetOriginCaller(alice)
-		sendAlong(MinBond)
-		id := State(cross(cur), "s", "yes", "", 1)
-		testing.SetOriginSend(nil)
-		named := state(cross(cur), coins(MinBond), "s", "yes", judge, 1)
+		id := state(cross(cur), coins(MinBond), "s", "yes", list(three), 1)
+		testing.SetRealm(testing.NewUserRealm(three[0]))
+		uassert.AbortsWithMessage(t, cur, "a judge cannot challenge", func() { challenge(cross(cur), coins(MinBond), id) })
 		testing.SetRealm(testing.NewUserRealm(bob))
-		testing.SetOriginCaller(bob)
-		challenge(cross(cur), coins(MinBond), named)
-		uassert.Equal(t, 0, len(must(named).jury)) // nobody can put jurors on a judge's case
-		sendAlong(MinBond)
-		Challenge(cross(cur), id)
-		testing.SetOriginSend(nil)
-		uassert.AbortsWithMessage(t, cur, "only the drawn jurors can decide", func() { Judge(cross(cur), id, false) })
-		testing.SetRealm(testing.NewUserRealm(judge))
-		uassert.AbortsWithMessage(t, cur, "only the drawn jurors can decide", func() { Judge(cross(cur), id, false) })
+		challenge(cross(cur), coins(MinBond), id)
+		testing.IssueCoins(chain.PackageAddress(self), coins(2*MinBond)) // the two bonds
+		uassert.AbortsWithMessage(t, cur, "only a named judge can decide", func() { Judge(cross(cur), id, true) })
 
 		before := map[address]int64{}
-		for _, a := range everyone {
+		for _, a := range append([]address{alice, bob}, three...) {
 			before[a] = balance(a)
 		}
-		jury := everyone[2:]
-		testing.SetRealm(testing.NewUserRealm(jury[0]))
+		testing.SetRealm(testing.NewUserRealm(three[0]))
 		Judge(cross(cur), id, !upheld) // outvoted
 		uassert.AbortsWithMessage(t, cur, "you already voted", func() { Judge(cross(cur), id, upheld) })
-		uassert.AbortsWithMessage(t, cur, "decide your open cases first", func() { Leave(cross(cur)) })
-		testing.SetRealm(testing.NewUserRealm(jury[1]))
+		testing.SetRealm(testing.NewUserRealm(three[1]))
 		Judge(cross(cur), id, upheld)
-		testing.SetRealm(testing.NewUserRealm(jury[2]))
+		uassert.Equal(t, "", fact(id))
+		testing.SetRealm(testing.NewUserRealm(three[2]))
 		Judge(cross(cur), id, upheld)
 
 		winner, want := bob, ""
@@ -176,57 +168,18 @@ func TestAJuryDecidesIfTheAuthorAsksForOne(cur realm, t *testing.T) {
 			winner, want = alice, "yes"
 		}
 		uassert.Equal(t, want, fact(id))
-		uassert.Equal(t, before[jury[0]], balance(jury[0]))
-		uassert.Equal(t, before[jury[1]]+MinBond/10, balance(jury[1]))
-		uassert.Equal(t, before[jury[2]]+MinBond/10, balance(jury[2]))
+		uassert.Equal(t, before[three[0]], balance(three[0]))
+		uassert.Equal(t, before[three[1]]+MinBond/10, balance(three[1]))
+		uassert.Equal(t, before[three[2]]+MinBond/10, balance(three[2]))
 		uassert.Equal(t, before[winner]+2*MinBond-MinBond/5, balance(winner))
-
-		for _, a := range everyone {
-			testing.SetRealm(testing.NewUserRealm(a))
-			Leave(cross(cur))
-		}
-		uassert.Equal(t, before[jury[0]]+Stake, balance(jury[0]))
-		uassert.AbortsWithMessage(t, cur, "you are not in the jury pool", func() { Leave(cross(cur)) })
-		uassert.Equal(t, 0, len(pool))
 	}
 }
 
-func TestTooFewJurorsMeansRefunds(cur realm, t *testing.T) {
-	testing.SetRealm(testing.NewUserRealm(alice))
-	testing.SetOriginCaller(alice)
-	sendAlong(MinBond)
-	id := State(cross(cur), "s", "yes", "", 1)
-	testing.SetOriginSend(nil)
-	a, b := balance(alice), balance(bob)
-	testing.SetRealm(testing.NewUserRealm(bob))
-	testing.SetOriginCaller(bob)
-	sendAlong(MinBond)
-	Challenge(cross(cur), id)
-	testing.SetOriginSend(nil)
-	uassert.AbortsWithMessage(t, cur, "only the drawn jurors can decide", func() { Judge(cross(cur), id, true) })
-	testing.SkipHeights(int64(judgeTime/time.Second) / 5)
-	Settle(cross(cur), id)
-	uassert.Equal(t, a+MinBond, balance(alice))
-	uassert.Equal(t, b+MinBond, balance(bob))
-}
-
-// The tests stand in for registered names: everybody has one but "nameless".
-var _ = func() bool {
-	hasName = func(a address) bool { return a != testutils.TestAddress("nameless") }
-	return true
-}()
-
-func TestJurorsNeedAName(cur realm, t *testing.T) {
-	nameless := testutils.TestAddress("nameless")
-	testing.SetRealm(testing.NewUserRealm(nameless))
-	uassert.AbortsWithMessage(t, cur, "register a name at gno.land/r/sys/namereg/v0 before you join", func() { join(cross(cur), coins(Stake)) })
-}
-
-// Once a judge or a jury upheld a statement, its author cannot overturn that.
+// Once the judges upheld a statement, its author cannot overturn that.
 func TestADecisionCannotBeRetracted(cur realm, t *testing.T) {
 	testing.SetRealm(testing.NewUserRealm(alice))
 	testing.SetOriginCaller(alice)
-	id := state(cross(cur), coins(MinBond), "s", "yes", judge, 1)
+	id := state(cross(cur), coins(MinBond), "s", "yes", judge.String(), 1)
 	testing.SetRealm(testing.NewUserRealm(bob))
 	testing.SetOriginCaller(bob)
 	challenge(cross(cur), coins(MinBond), id)
@@ -241,7 +194,7 @@ func TestADecisionCannotBeRetracted(cur realm, t *testing.T) {
 func TestNoDecisionAfterTheDeadline(cur realm, t *testing.T) {
 	testing.SetRealm(testing.NewUserRealm(alice))
 	testing.SetOriginCaller(alice)
-	id := state(cross(cur), coins(MinBond), "s", "yes", judge, 1)
+	id := state(cross(cur), coins(MinBond), "s", "yes", judge.String(), 1)
 	testing.SetRealm(testing.NewUserRealm(bob))
 	testing.SetOriginCaller(bob)
 	challenge(cross(cur), coins(MinBond), id)
@@ -256,7 +209,7 @@ func TestNoDecisionAfterTheDeadline(cur realm, t *testing.T) {
 func TestCallsThatTakeNoCoinsRefuseThem(cur realm, t *testing.T) {
 	testing.SetRealm(testing.NewUserRealm(alice))
 	testing.SetOriginCaller(alice)
-	id := state(cross(cur), coins(MinBond), "s", "yes", judge, 1)
+	id := state(cross(cur), coins(MinBond), "s", "yes", judge.String(), 1)
 	testing.SetRealm(testing.NewUserRealm(bob))
 	testing.SetOriginCaller(bob)
 	challenge(cross(cur), coins(MinBond), id)
@@ -266,6 +219,93 @@ func TestCallsThatTakeNoCoinsRefuseThem(cur realm, t *testing.T) {
 	uassert.AbortsWithMessage(t, cur, "this call takes no coins", func() { Judge(cross(cur), id, true) })
 	uassert.AbortsWithMessage(t, cur, "this call takes no coins", func() { Settle(cross(cur), id) })
 	uassert.AbortsWithMessage(t, cur, "this call takes no coins", func() { Retract(cross(cur), id) })
-	uassert.AbortsWithMessage(t, cur, "this call takes no coins", func() { Leave(cross(cur)) })
 	testing.SetOriginSend(nil)
+}
+
+// owed is what the realm must be able to pay back at any moment.
+func owed() int64 {
+	sum := int64(0)
+	statements.Iterate("", "", func(_ string, v any) bool {
+		switch s := v.(*statement); s.state {
+		case open:
+			sum += s.bond
+		case challenged:
+			sum += 2 * s.bond
+		}
+		return false
+	})
+	return sum
+}
+
+// TestTheRealmAlwaysHoldsWhatItOwes makes hundreds of random calls, right and
+// wrong ones, and checks after each that no coin was lost or made up.
+func TestTheRealmAlwaysHoldsWhatItOwes(cur realm, t *testing.T) {
+	seed := uint64(20261216)
+	next := func(n int) int {
+		seed = seed*6364136223846793005 + 1442695040888963407
+		return int((seed >> 33) % uint64(n))
+	}
+	at := chain.PackageAddress(self)
+	if short := owed() - balance(at); short > 0 { // other tests posted bonds without coins
+		testing.IssueCoins(at, coins(short))
+	}
+	spare, did := balance(at)-owed(), map[string]int{}
+	everyone := append([]address{alice, bob, judge}, three...)
+	for i := 0; i < 900; i++ {
+		testing.SetRealm(testing.NewUserRealm(everyone[next(len(everyone))]))
+		testing.SetOriginSend(nil)
+		id, send, call, f := statements.Size()-next(5), int64(0), "", func() {}
+		switch next(7) {
+		case 0:
+			send = MinBond + int64(next(1000))
+			judges := list([]address{judge})
+			if next(3) > 0 {
+				judges = list(three)
+			}
+			call, f = "state", func() { state(cross(cur), coins(send), "s", "v", judges, 24) }
+		case 1, 2:
+			if s, ok := statements.Get(key(id)).(*statement); ok {
+				send = s.bond
+			}
+			call, f = "challenge", func() { challenge(cross(cur), coins(send), id) }
+		case 3, 4:
+			vote := next(2) == 0
+			statements.ReverseIterate("", "", func(_ string, v any) bool { // a case that waits, if there is one
+				s := v.(*statement)
+				if s.state != challenged || next(3) == 0 {
+					return false
+				}
+				id = s.id
+				return true
+			})
+			if s, ok := statements.Get(key(id)).(*statement); ok {
+				testing.SetRealm(testing.NewUserRealm(s.judges[next(len(s.judges))]))
+			}
+			call, f = "judge", func() { Judge(cross(cur), id, vote) }
+		case 5:
+			call, f = "retract", func() { Retract(cross(cur), id) }
+		case 6:
+			testing.SkipHeights(int64(next(12000)))
+			call, f = "settle", func() { Settle(cross(cur), id) }
+		}
+		if revive(f) == nil {
+			did[call]++
+			if send > 0 {
+				testing.IssueCoins(at, coins(send))
+			}
+		}
+		if got := balance(at) - owed(); got != spare {
+			t.Fatalf("after call %d (%s) the realm holds %d more than it owes, want %d", i, call, got, spare)
+		}
+	}
+	ended := map[string]int{}
+	statements.Iterate("", "", func(_ string, v any) bool {
+		ended[v.(*statement).state]++
+		return false
+	})
+	for _, state := range []string{accepted, rejected, refunded, retracted} {
+		if ended[state] < 2 {
+			t.Errorf("too few statements ended %q for this to say much: %v, %v", state, ended, did)
+		}
+	}
 }

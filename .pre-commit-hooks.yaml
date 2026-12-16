@@ -1,0 +1,13 @@
+- id: kini
+  name: Kini claims still hold
+  description: Fails when a claim behind a Kini badge in your docs is no longer true.
+  entry: kini check
+  language: node
+  files: \.md$
+- id: kini-lint
+  name: Numbers in docs match gno.land
+  description: Fails when a sentence in your docs contradicts a fact on gno.land. Needs a person to judge, so run it by hand.
+  entry: kini lint
+  language: node
+  files: \.md$
+  stages: [manual]

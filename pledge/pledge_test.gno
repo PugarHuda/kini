@@ -48,6 +48,9 @@ func TestPaysWhenTheClaimBecomesTrue(cur realm, t *testing.T) {
 	if !strings.Contains(Render(""), "locked") {
 		t.Error("the pledge is not listed")
 	}
+	if !strings.Contains(Render("json"), `"amount":100000,"state":"locked","from":"`+alice.String()+`","to":"`+bob.String()+`"`) {
+		t.Error("the pledge is not in the JSON:", Render("json"))
+	}
 
 	testing.SetRealm(testing.NewCodeRealm("gno.land/r/test/goal"))
 	kini.Record(cross(cur), "users", "10")
@@ -83,4 +86,61 @@ func TestGoesBackWhenTheTimeIsUp(cur realm, t *testing.T) {
 	uassert.AbortsWithMessage(t, cur, "no such claim", func() { lock(cross(cur), coins(Min), bob, 9999, 1, 1) })
 	uassert.AbortsWithMessage(t, cur, "the payee must be a valid address", func() { lock(cross(cur), coins(Min), address("x"), article, claim, 1) })
 	uassert.AbortsWithMessage(t, cur, "lock for 1 to 2160 hours", func() { lock(cross(cur), coins(Min), bob, article, claim, 0) })
+}
+
+// TestTheRealmAlwaysHoldsWhatIsLocked makes hundreds of random calls and checks
+// after each that the balance is exactly the sum of the open pledges.
+func TestTheRealmAlwaysHoldsWhatIsLocked(cur realm, t *testing.T) {
+	seed := uint64(20261216)
+	next := func(n int) int {
+		seed = seed*6364136223846793005 + 1442695040888963407
+		return int((seed >> 33) % uint64(n))
+	}
+	owed := func() int64 {
+		sum := int64(0)
+		pledges.Iterate("", "", func(_ string, v any) bool {
+			if p := v.(*pledge); p.state == locked {
+				sum += p.amount
+			}
+			return false
+		})
+		return sum
+	}
+	testing.SetRealm(testing.NewCodeRealm("gno.land/r/test/coin"))
+	kini.Record(cross(cur), "side", "tails")
+	article := kini.Publish(cross(cur), "Coin", "Some text.")
+	claim := kini.AddClaim(cross(cur), article, "Heads", "gno.land/r/test/coin:side", "is", "heads", 0)
+	at := chain.PackageAddress(self)
+	spare, did := balance(at)-owed(), map[string]int{}
+	for i := 0; i < 600; i++ {
+		testing.SetRealm(testing.NewUserRealm(alice))
+		testing.SetOriginSend(nil)
+		id, n, call, f := pledges.Size()-next(8), int64(0), "", func() {}
+		switch next(5) {
+		case 0, 1:
+			n = Min + int64(next(1000))
+			call, f = "lock", func() { lock(cross(cur), coins(n), bob, article, claim, 1+next(5)) }
+		case 2:
+			testing.SkipHeights(int64(next(1500)))
+			call, f = "refund", func() { Refund(cross(cur), id) }
+		case 3:
+			call, f = "release", func() { Release(cross(cur), id) }
+		case 4:
+			testing.SetRealm(testing.NewCodeRealm("gno.land/r/test/coin"))
+			kini.Record(cross(cur), "side", map[bool]string{true: "heads", false: "tails"}[next(2) == 0])
+			continue
+		}
+		if revive(f) == nil {
+			did[call]++
+			if n > 0 {
+				testing.IssueCoins(at, coins(n))
+			}
+		}
+		if got := balance(at) - owed(); got != spare {
+			t.Fatalf("after call %d (%s) the realm holds %d more than is locked, want %d", i, call, got, spare)
+		}
+	}
+	if did["lock"] == 0 || did["refund"] == 0 || did["release"] == 0 {
+		t.Errorf("some call never worked: %v", did)
+	}
 }
