@@ -92,6 +92,18 @@ func Conclude(premises ...Status) Status {
 	return out
 }
 
+// Not is the verdict on "that does not hold". Old or missing data proves
+// neither side, so it stays as it is.
+func Not(s Status) Status {
+	switch s {
+	case True:
+		return False
+	case False, Unsupported:
+		return True
+	}
+	return s
+}
+
 // IsNumber reports whether s is a plain decimal such as -12 or 3.50.
 func IsNumber(s string) bool {
 	_, _, _, ok := split(s)

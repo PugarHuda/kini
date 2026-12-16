@@ -12,6 +12,7 @@ import (
 	"chain"
 	"chain/runtime"
 	"strings"
+	"time"
 
 	"gno.land/p/nt/avl/v0"
 	"gno.land/p/nt/seqid/v0"
@@ -29,6 +30,8 @@ const (
 	maxHistory = 10
 	maxRecent  = 10
 	maxWeight  = 10
+	maxPicks   = 5
+	maxImpact  = 50
 )
 
 // fact is the latest value one realm reported under one name. It exists before
@@ -38,15 +41,17 @@ type fact struct {
 	key     string   // "<realm path>:<name>"
 	height  int64    // last report, even if the value stayed the same
 	history []change // oldest first; the last one is the current value
-	citedBy []int    // article id, once per claim
+	citedBy []premise // the claims that use it
 }
 
 type change struct {
 	value  string
+	note   string // why, in the words of the realm that reported it
 	height int64
 }
 
-// statement is a claim about a fact or, when fact is nil, a conclusion.
+// statement is a claim about a fact, a deadline (until is set) or a conclusion
+// (restsOn is set).
 type statement struct {
 	n      int // stable number within the article
 	text   string
@@ -55,14 +60,21 @@ type statement struct {
 	fact   *fact
 	op     string
 	want   string
+	other  *fact // compare with this fact instead of want
 	maxAge int64
 
+	until int64 // unix time
+
 	restsOn []premise
+	above   []premise // the conclusions that rest on this one
 }
 
 // premise names a statement. It can only name one that existed first, and
 // statements never change, so conclusions cannot form a circle.
-type premise struct{ article, n int }
+type premise struct {
+	article, n int
+	not        bool // it must not hold
+}
 
 type article struct {
 	id       int
@@ -72,7 +84,7 @@ type article struct {
 	revision int
 	height   int64
 	lastN    int
-	claims   []statement
+	claims   []*statement
 }
 
 var (
@@ -80,7 +92,11 @@ var (
 	factsByID avl.Tree // id -> *fact
 	articles  avl.Tree // id -> *article
 	recent    []int    // cited facts whose value changed, newest first
+	picks     []int    // articles shown first, newest pick first
+	owner     address  // chooses picks, and can do nothing else
 )
+
+func init(cur realm) { owner = cur.Previous().Address() }
 
 // Record reports the current value of a fact owned by the calling realm:
 //
@@ -90,9 +106,13 @@ var (
 // changes nothing when it refuses, so it is safe to call from a function that
 // must not fail. It returns false if the caller is not a realm, or if the name
 // or the value is not acceptable.
-func Record(cur realm, name, value string) bool {
+func Record(cur realm, name, value string) bool { return RecordWithNote(cur, name, value, "") }
+
+// RecordWithNote is Record with a short reason, shown next to the change. The
+// note is dropped if the value did not change.
+func RecordWithNote(cur realm, name, value, note string) bool {
 	source, _, _ := chain.SplitPkgSubPath(cur.Previous().PkgPath())
-	if !isRealmPath(source) || !validName(name) || !validLine(value, maxValue) {
+	if !isRealmPath(source) || !validName(name) || !validLine(value, maxValue) || (note != "" && !validLine(note, maxText)) {
 		return false
 	}
 	f := factFor(source + ":" + name)
@@ -101,14 +121,14 @@ func Record(cur realm, name, value string) bool {
 	if known && f.value() == value {
 		return true
 	}
-	f.history = append(f.history, change{value, f.height})
+	f.history = append(f.history, change{value, note, f.height})
 	if len(f.history) > maxHistory {
 		f.history = append([]change{}, f.history[len(f.history)-maxHistory:]...)
 	}
 	if known && len(f.citedBy) > 0 {
 		remember(f.id)
 	}
-	chain.Emit("FactChanged", "fact", f.key, "value", value)
+	chain.Emit("FactChanged", "fact", f.key, "value", value, "note", note)
 	return true
 }
 
@@ -147,7 +167,8 @@ func Edit(cur realm, id int, title, body string) {
 // AddClaim attaches a checked statement to an article and returns its number.
 //
 // fact is "<realm path>:<name>"; it may be a fact that was not reported yet.
-// op is "is", "is-not", "at-least" or "at-most". maxAge is how many blocks a
+// op is "is", "is-not", "at-least" or "at-most". want is a value, or the key of
+// another fact to compare with. maxAge is how many blocks a
 // report stays good for; 0 means it never goes stale.
 func AddClaim(cur realm, id int, text, fact, op, want string, maxAge int64) int {
 	a := mustOwn(id, cur.Previous().Address())
@@ -157,40 +178,61 @@ func AddClaim(cur realm, id int, text, fact, op, want string, maxAge int64) int 
 	if !claim.ValidOp(op) {
 		panic(`op must be "is", "is-not", "at-least" or "at-most"`)
 	}
-	if !validLine(want, maxValue) {
+	versus := validKey(want)
+	if !versus && !validLine(want, maxValue) {
 		panic("the expected value must be one line of 1 to " + itoa(maxValue) + " bytes")
 	}
-	if (op == claim.AtLeast || op == claim.AtMost) && !claim.IsNumber(want) {
+	if !versus && (op == claim.AtLeast || op == claim.AtMost) && !claim.IsNumber(want) {
 		panic("at-least and at-most need a number")
 	}
 	if maxAge < 0 {
 		panic("maxAge cannot be negative")
 	}
-	n := a.add(statement{text: text, weight: 1, op: op, want: want, maxAge: maxAge})
-	f := factFor(fact)
-	f.citedBy = append(f.citedBy, a.id)
-	a.claims[len(a.claims)-1].fact = f
-	return n
+	s := &statement{text: text, weight: 1, op: op, want: want, maxAge: maxAge}
+	ref := premise{article: a.id, n: a.add(s)}
+	s.fact = factFor(fact)
+	s.fact.citedBy = append(s.fact.citedBy, ref)
+	if versus {
+		s.other, s.want = factFor(want), ""
+		s.other.citedBy = append(s.other.citedBy, ref)
+	}
+	return s.n
+}
+
+// AddDeadline attaches a statement that holds until a moment such as
+// "2026-12-31T23:59:59Z", and returns its number.
+func AddDeadline(cur realm, id int, text, until string) int {
+	a := mustOwn(id, cur.Previous().Address())
+	t, err := time.Parse(time.RFC3339, until)
+	if err != nil {
+		panic(`the deadline must look like "2026-12-31T23:59:59Z"`)
+	}
+	if !t.After(time.Now()) {
+		panic("the deadline must be in the future")
+	}
+	return a.add(&statement{text: text, weight: 1, until: t.Unix()})
 }
 
 // AddConclusion attaches a statement that holds only while other claims hold,
 // and returns its number. restsOn lists them as article.claim, for example
-// "1.2, 3.1". They may belong to any author and may be conclusions themselves.
+// "1.2, !3.1", where ! means that the claim must not hold. They may belong to any author and may be conclusions themselves.
 func AddConclusion(cur realm, id int, text, restsOn string) int {
 	a := mustOwn(id, cur.Previous().Address())
-	s := statement{text: text, weight: 1}
+	s := &statement{text: text, weight: 1}
 	for _, ref := range strings.Split(restsOn, ",") {
-		left, right, _ := strings.Cut(strings.TrimSpace(ref), ".")
-		p := premise{atoi(left), atoi(right)}
+		ref = strings.TrimSpace(ref)
+		not := strings.HasPrefix(ref, "!")
+		left, right, _ := strings.Cut(strings.TrimPrefix(ref, "!"), ".")
+		p := premise{atoi(left), atoi(right), not}
 		if p.article == 0 || p.n == 0 {
 			panic(`restsOn must list claims as article.claim, like "1.2, 3.1"`)
 		}
-		base, ok := p.find()
-		if !ok {
+		base := p.find()
+		if base == nil {
 			panic("no such claim: " + p.String())
 		}
 		for _, other := range s.restsOn {
-			if other == p {
+			if other.same(p) {
 				panic("a claim is listed twice: " + p.String())
 			}
 		}
@@ -200,7 +242,12 @@ func AddConclusion(cur realm, id int, text, restsOn string) int {
 		}
 		s.restsOn = append(s.restsOn, p)
 	}
-	return a.add(s)
+	ref := premise{article: a.id, n: a.add(s)}
+	for _, p := range s.restsOn {
+		base := p.find()
+		base.above = append(base.above, ref)
+	}
+	return s.n
 }
 
 // RemoveClaim removes one claim from an article.
@@ -208,9 +255,18 @@ func RemoveClaim(cur realm, id, number int) {
 	a := mustOwn(id, cur.Previous().Address())
 	for i, s := range a.claims {
 		if s.n == number {
-			a.claims = append(append([]statement{}, a.claims[:i]...), a.claims[i+1:]...)
+			a.claims = append(append([]*statement{}, a.claims[:i]...), a.claims[i+1:]...)
+			ref := premise{article: a.id, n: s.n}
 			if s.fact != nil {
-				s.fact.uncite(a.id)
+				s.fact.citedBy = without(s.fact.citedBy, ref)
+			}
+			if s.other != nil {
+				s.other.citedBy = without(s.other.citedBy, ref)
+			}
+			for _, p := range s.restsOn {
+				if base := p.find(); base != nil {
+					base.above = without(base.above, ref)
+				}
 			}
 			a.touch()
 			return
@@ -219,12 +275,53 @@ func RemoveClaim(cur realm, id, number int) {
 	panic("no such claim")
 }
 
+// Pick puts an article at the top of the front page, or takes it off again.
+// Only the owner can. It changes nothing else: every article stays readable.
+func Pick(cur realm, id int, on bool) {
+	if cur.Previous().Address() != owner {
+		panic("only the owner of Kini can pick articles")
+	}
+	if getArticle(id) == nil {
+		panic("no such article")
+	}
+	var next []int
+	if on {
+		next = append(next, id)
+	}
+	for _, old := range picks {
+		if old != id && len(next) < maxPicks {
+			next = append(next, old)
+		}
+	}
+	picks = next
+}
+
 // Status returns "TRUE", "NO LONGER TRUE", "STALE", "NO DATA" or, for a
 // conclusion, "UNSUPPORTED", so other realms can act on it. It returns "" if
 // there is no such claim.
 func Status(id, number int) string {
-	if s, ok := (premise{id, number}).find(); ok {
-		return s.status().String()
+	if s := (premise{article: id, n: number}).find(); s != nil {
+		return s.status(0).String()
+	}
+	return ""
+}
+
+// StatusAt is Status with the values facts had at an earlier block, whether or
+// not the claim existed then. Only the last changes of a fact are kept, so far
+// enough back it is "NO DATA". Maximum ages are ignored, because the blocks of
+// unchanged reports are not kept.
+func StatusAt(id, number int, height int64) string {
+	s := (premise{article: id, n: number}).find()
+	if s == nil || height < 1 {
+		return ""
+	}
+	return s.status(height).String()
+}
+
+// Title returns the title of an article, or "" if there is no such article.
+func Title(id int) string {
+	if a := getArticle(id); a != nil {
+		return a.title
 	}
 	return ""
 }
@@ -238,35 +335,88 @@ func Fact(key string) (value string, height int64, ok bool) {
 	return f.value(), f.height, true
 }
 
-func (p premise) find() (statement, bool) {
+func (p premise) find() *statement {
 	if a := getArticle(p.article); a != nil {
 		for _, s := range a.claims {
 			if s.n == p.n {
-				return s, true
+				return s
 			}
 		}
 	}
-	return statement{}, false
+	return nil
 }
+
+func (p premise) same(q premise) bool { return p.article == q.article && p.n == q.n }
 
 func (p premise) String() string { return itoa(p.article) + "." + itoa(p.n) }
 
-func (s statement) status() claim.Status {
+// status is what p adds to a conclusion, at a block or, for 0, now.
+func (p premise) status(at int64) claim.Status {
+	base := p.find()
+	switch {
+	case base == nil:
+		return claim.Unsupported // its author removed it
+	case p.not:
+		return claim.Not(base.status(at))
+	}
+	return base.status(at)
+}
+
+// status works out the verdict at a block or, for 0, now.
+func (s *statement) status(at int64) claim.Status {
+	if at >= runtime.ChainHeight() {
+		at = 0
+	}
+	if s.until != 0 {
+		switch {
+		case at != 0:
+			return claim.NoData // the time of an old block is not known
+		case time.Now().Unix() < s.until:
+			return claim.True
+		}
+		return claim.False
+	}
 	if s.fact == nil {
 		var premises []claim.Status
 		for _, p := range s.restsOn {
-			st := claim.Unsupported // its author removed it
-			if base, ok := p.find(); ok {
-				st = base.status()
-			}
-			premises = append(premises, st)
+			premises = append(premises, p.status(at))
 		}
 		return claim.Conclude(premises...)
 	}
-	if !s.fact.reported() {
+	value, ok := s.fact.valueAt(at)
+	want := s.want
+	if ok && s.other != nil {
+		want, ok = s.other.valueAt(at)
+	}
+	if !ok {
 		return claim.NoData
 	}
-	return claim.Evaluate(s.fact.value(), s.op, s.want, runtime.ChainHeight()-s.fact.height, s.maxAge)
+	age := int64(0)
+	if at == 0 {
+		age = s.age()
+	}
+	return claim.Evaluate(value, s.op, want, age, s.maxAge)
+}
+
+// age is how many blocks ago the older of the facts in s was reported.
+func (s *statement) age() int64 {
+	height := s.fact.height
+	if s.other != nil && s.other.height < height {
+		height = s.other.height
+	}
+	return runtime.ChainHeight() - height
+}
+
+// left is how many blocks remain before s goes stale, once less than a fifth of
+// its maximum age is left. Otherwise it is 0.
+func (s *statement) left() int64 {
+	if s.maxAge == 0 || !s.fact.reported() || (s.other != nil && !s.other.reported()) {
+		return 0
+	}
+	if left := s.maxAge - s.age(); left > 0 && left*5 <= s.maxAge {
+		return left
+	}
+	return 0
 }
 
 // factFor returns the fact stored under key, creating an unreported one if needed.
@@ -284,17 +434,28 @@ func (f *fact) reported() bool { return len(f.history) > 0 }
 
 func (f *fact) value() string { return f.history[len(f.history)-1].value }
 
-func (f *fact) uncite(id int) {
-	for i, got := range f.citedBy {
-		if got == id {
-			f.citedBy = append(append([]int{}, f.citedBy[:i]...), f.citedBy[i+1:]...)
-			return
+// valueAt returns the value at a block or, for 0, now.
+func (f *fact) valueAt(at int64) (string, bool) {
+	for i := len(f.history) - 1; i >= 0; i-- {
+		if at == 0 || f.history[i].height <= at {
+			return f.history[i].value, true
 		}
 	}
+	return "", false
+}
+
+// without returns refs less the first one that names the same statement as ref.
+func without(refs []premise, ref premise) []premise {
+	for i, got := range refs {
+		if got.same(ref) {
+			return append(append([]premise{}, refs[:i]...), refs[i+1:]...)
+		}
+	}
+	return refs
 }
 
 // add checks what every statement needs, numbers s and stores it.
-func (a *article) add(s statement) int {
+func (a *article) add(s *statement) int {
 	if len(a.claims) >= maxClaims {
 		panic("an article can hold at most " + itoa(maxClaims) + " claims")
 	}

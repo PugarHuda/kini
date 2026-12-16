@@ -17,6 +17,8 @@ const gnotGns = "gno.land/r/gnoland/wugnot.wugnot:gno.land/r/gnoswap/gns.GNS:300
 func Refresh(cur realm) {
 	kini.Record(cross(cur), "gnot-in-gns-pool", gnotInPool())
 	kini.Record(cross(cur), "withdrawal-fee-bps", withdrawalFee())
+	kini.Record(cross(cur), "creation-fee-gns", creationFee())
+	kini.Record(cross(cur), "pool-code", pool.GetImplementationPackagePath())
 }
 
 // gnotInPool is in whole GNOT. It panics if the pool is gone, so the old report
@@ -32,11 +34,16 @@ func gnotInPool() string {
 // withdrawalFee is what GnoSwap keeps of collected swap fees, in hundredths of a percent.
 func withdrawalFee() string { return strconv.FormatUint(pool.GetWithdrawalFee(), 10) }
 
+// creationFee is the price of a new pool in whole GNS.
+func creationFee() string { return strconv.FormatInt(pool.GetPoolCreationFee()/1000000, 10) }
+
 // Render shows what Refresh would report right now.
 func Render(_ string) string {
 	return "# GnoSwap facts for Kini\n\nRead live from the [GnoSwap pool realm](/r/gnoswap/pool):\n\n" +
 		"| Fact | Value now | Meaning |\n|---|---|---|\n" +
 		"| gnot-in-gns-pool | " + gnotInPool() + " | Whole GNOT held by the GNOT/GNS 0.3% pool |\n" +
-		"| withdrawal-fee-bps | " + withdrawalFee() + " | Share of collected swap fees that GnoSwap keeps; 100 is 1% |\n\n" +
+		"| withdrawal-fee-bps | " + withdrawalFee() + " | Share of collected swap fees that GnoSwap keeps; 100 is 1% |\n" +
+		"| creation-fee-gns | " + creationFee() + " | Price of a new pool, in GNS |\n" +
+		"| pool-code | " + pool.GetImplementationPackagePath() + " | The code that runs the pools now. GnoSwap can replace it |\n\n" +
 		"<gno-button href=\"/r/nym-kiniapp001/pools/v0$help&func=Refresh\" label=\"Report these to Kini\" />\n"
 }

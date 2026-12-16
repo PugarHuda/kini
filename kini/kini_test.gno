@@ -1,8 +1,10 @@
 package kini
 
 import (
+	"chain/runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"gno.land/p/nt/testutils/v0"
 	"gno.land/p/nt/uassert/v0"
@@ -267,14 +269,189 @@ func TestConclusionWorkIsBounded(cur realm, t *testing.T) {
 func TestPublishWithClaim(cur realm, t *testing.T) {
 	testing.SetRealm(testing.NewUserRealm(alice))
 	id := PublishWithClaim(cross(cur), "One step", "Some text.", "c", shop+":once", "is", "1", 0)
+	uassert.Equal(t, "One step", Title(id))
+	uassert.Equal(t, "", Title(99999))
 	uassert.Equal(t, "NO DATA", Status(id, 1))
 	uassert.Equal(t, alice, getArticle(id).author)
 	has(t, Render("new"), `exec="PublishWithClaim"`)
 }
 
+func TestClaimComparesTwoFacts(cur realm, t *testing.T) {
+	testing.SetRealm(testing.NewUserRealm(alice))
+	id := Publish(cross(cur), "Backed", "Some text.")
+	n := AddClaim(cross(cur), id, "Reserves cover the supply", shop+":reserve", "at-least", shop+":supply", 10)
+	testing.SetRealm(testing.NewCodeRealm(shop))
+	Record(cross(cur), "reserve", "100")
+	uassert.Equal(t, "NO DATA", Status(id, n))
+	Record(cross(cur), "supply", "90")
+	uassert.Equal(t, "TRUE", Status(id, n))
+	Record(cross(cur), "supply", "101")
+	uassert.Equal(t, "NO LONGER TRUE", Status(id, n))
+	has(t, Render("a/"+itoa(id)), "is at least [supply]")
+	has(t, Render("json/"+itoa(id)), `"wantFact":"`+shop+`:supply","want":"101"`)
+
+	testing.SkipHeights(11)
+	Record(cross(cur), "reserve", "200") // the older of the two reports decides
+	uassert.Equal(t, "STALE", Status(id, n))
+
+	testing.SetRealm(testing.NewUserRealm(alice))
+	supply := facts.Get(shop + ":supply").(*fact)
+	uassert.Equal(t, 1, len(supply.citedBy))
+	RemoveClaim(cross(cur), id, n)
+	uassert.Equal(t, 0, len(supply.citedBy))
+}
+
+func TestNoteExplainsAChange(cur realm, t *testing.T) {
+	testing.SetRealm(testing.NewCodeRealm(shop))
+	uassert.True(t, RecordWithNote(cross(cur), "noted", "1", "opening price"))
+	uassert.True(t, RecordWithNote(cross(cur), "noted", "2", "beans got *dearer*"))
+	uassert.False(t, RecordWithNote(cross(cur), "noted", "3", "two\nlines"))
+	uassert.False(t, RecordWithNote(cross(cur), "noted", "3", strings.Repeat("a", maxText+1)))
+	page := Render("f/" + itoa(facts.Get(shop+":noted").(*fact).id))
+	has(t, page, "opening price")
+	has(t, page, "beans got")
+	hasNot(t, page, "*dearer*")
+}
+
+func TestWarnsBeforeAReportGoesStale(cur realm, t *testing.T) {
+	testing.SetRealm(testing.NewUserRealm(alice))
+	id := Publish(cross(cur), "Aging", "Some text.")
+	n := AddClaim(cross(cur), id, "c", shop+":aging", "is", "1", 10)
+	testing.SetRealm(testing.NewCodeRealm(shop))
+	Record(cross(cur), "aging", "1")
+	testing.SkipHeights(7)
+	hasNot(t, Render("a/"+itoa(id)), "goes stale in")
+	testing.SkipHeights(1)
+	uassert.Equal(t, "TRUE", Status(id, n)) // a warning is not a verdict
+	has(t, Render("a/"+itoa(id)), "goes stale in 2 blocks")
+	has(t, Render("json/"+itoa(id)), `"left":2`)
+}
+
+func TestStatusAtAnEarlierBlock(cur realm, t *testing.T) {
+	testing.SetRealm(testing.NewUserRealm(alice))
+	id := Publish(cross(cur), "Past", "Some text.")
+	n := AddClaim(cross(cur), id, "c", shop+":past", "is", "1", 0)
+	c := AddConclusion(cross(cur), id, "so", itoa(id)+"."+itoa(n))
+	start := runtime.ChainHeight()
+	testing.SkipHeights(5)
+	testing.SetRealm(testing.NewCodeRealm(shop))
+	Record(cross(cur), "past", "1")
+	hasNot(t, Render("a/"+itoa(id)), "?at=") // a first report is not a change
+	testing.SkipHeights(5)
+	Record(cross(cur), "past", "2")
+	testing.SkipHeights(5)
+	uassert.Equal(t, "NO DATA", StatusAt(id, n, start+4))
+	uassert.Equal(t, "TRUE", StatusAt(id, n, start+5))
+	uassert.Equal(t, "TRUE", StatusAt(id, c, start+9))
+	uassert.Equal(t, "UNSUPPORTED", StatusAt(id, c, start+10))
+	uassert.Equal(t, Status(id, n), StatusAt(id, n, start+1000))
+	uassert.Equal(t, "", StatusAt(id, n, 0))
+	has(t, Render("a/"+itoa(id)), "?at="+num(start+9))
+	has(t, Render("a/"+itoa(id)+"?at="+num(start+9)), "TRUE: c")
+}
+
+func TestConclusionOnABrokenClaim(cur realm, t *testing.T) {
+	testing.SetRealm(testing.NewUserRealm(alice))
+	id := Publish(cross(cur), "Fallback", "Some text.")
+	n := AddClaim(cross(cur), id, "The main door is open", shop+":door", "is", "open", 0)
+	c := AddConclusion(cross(cur), id, "Use the side door", "!"+itoa(id)+"."+itoa(n))
+	uassert.Equal(t, "NO DATA", Status(id, c))
+	testing.SetRealm(testing.NewCodeRealm(shop))
+	Record(cross(cur), "door", "open")
+	uassert.Equal(t, "UNSUPPORTED", Status(id, c))
+	Record(cross(cur), "door", "shut")
+	uassert.Equal(t, "TRUE", Status(id, c))
+	has(t, Render("a/"+itoa(id)), "must not hold")
+	has(t, Render("json/"+itoa(id)), `"not":true`)
+}
+
+func TestDeadline(cur realm, t *testing.T) {
+	testing.SetRealm(testing.NewUserRealm(alice))
+	id := Publish(cross(cur), "Until", "Some text.")
+	soon := time.Now().Add(20 * time.Second).UTC().Format(time.RFC3339)
+	n := AddDeadline(cross(cur), id, "Submissions are open", soon)
+	uassert.Equal(t, "TRUE", Status(id, n))
+	has(t, Render("a/"+itoa(id)), "Holds until **"+strings.ReplaceAll(soon, "-", "\\-")+"**")
+	has(t, Render("json/"+itoa(id)), `"until":"`+soon+`"`)
+	testing.SkipHeights(10)
+	uassert.Equal(t, "NO LONGER TRUE", Status(id, n))
+	uassert.Equal(t, "NO DATA", StatusAt(id, n, 1)) // the time of an old block is not known
+	uassert.AbortsWithMessage(t, cur, `the deadline must be in the future`, func() { AddDeadline(cross(cur), id, "c", "2001-01-01T00:00:00Z") })
+	uassert.AbortsWithMessage(t, cur, `the deadline must look like "2026-12-31T23:59:59Z"`, func() { AddDeadline(cross(cur), id, "c", "tomorrow") })
+}
+
+func TestFactPageShowsEverythingThatBreaks(cur realm, t *testing.T) {
+	testing.SetRealm(testing.NewUserRealm(alice))
+	id := Publish(cross(cur), "Base", "Some text.")
+	n := AddClaim(cross(cur), id, "root claim", shop+":impact", "is", "1", 0)
+	testing.SetRealm(testing.NewUserRealm(bob))
+	other := Publish(cross(cur), "Above", "Some text.")
+	mid := AddConclusion(cross(cur), other, "middle", itoa(id)+"."+itoa(n))
+	top := AddConclusion(cross(cur), other, "top", itoa(other)+"."+itoa(mid))
+	testing.SetRealm(testing.NewCodeRealm(shop))
+	Record(cross(cur), "impact", "2")
+
+	f := facts.Get(shop + ":impact").(*fact)
+	page := Render("f/" + itoa(f.id))
+	has(t, page, "- NO LONGER TRUE: root claim")
+	has(t, page, "\n  - UNSUPPORTED: middle")
+	has(t, page, "\n    - UNSUPPORTED: top")
+	has(t, Render("a/"+itoa(other)), "Root cause: [root claim]")
+
+	testing.SetRealm(testing.NewUserRealm(bob))
+	RemoveClaim(cross(cur), other, top)
+	hasNot(t, Render("f/"+itoa(f.id)), "top")
+	RemoveClaim(cross(cur), other, mid)
+	hasNot(t, Render("f/"+itoa(f.id)), "middle")
+}
+
+// Anyone can stack conclusions on a claim, so the page must not grow with them.
+func TestImpactListIsBounded(cur realm, t *testing.T) {
+	testing.SetRealm(testing.NewUserRealm(alice))
+	id := Publish(cross(cur), "Popular", "Some text.")
+	n := AddClaim(cross(cur), id, "popular", shop+":popular", "is", "1", 0)
+	for i := 0; i < 4; i++ {
+		spam := Publish(cross(cur), "Spam", "x")
+		for j := 0; j < maxClaims; j++ {
+			AddConclusion(cross(cur), spam, "so", itoa(id)+"."+itoa(n))
+		}
+	}
+	page := Render("f/" + itoa(facts.Get(shop+":popular").(*fact).id))
+	uassert.Equal(t, maxImpact, strings.Count(page, ", in ["))
+	has(t, page, "and more")
+}
+
+func TestOnlyTheOwnerPicks(cur realm, t *testing.T) {
+	owner = alice
+	testing.SetRealm(testing.NewUserRealm(alice))
+	id := Publish(cross(cur), "Worth reading", "Some text.")
+	hasNot(t, Render(""), "## Picked")
+	Pick(cross(cur), id, true)
+	Pick(cross(cur), id, true)
+	uassert.Equal(t, 1, len(picks))
+	has(t, Render(""), "## Picked")
+	has(t, Render("json"), `"picks":[`+itoa(id)+`]`)
+	uassert.AbortsWithMessage(t, cur, "no such article", func() { Pick(cross(cur), 99999, true) })
+	Pick(cross(cur), id, false)
+	uassert.Equal(t, 0, len(picks))
+	testing.SetRealm(testing.NewUserRealm(bob))
+	uassert.AbortsWithMessage(t, cur, "only the owner of Kini can pick articles", func() { Pick(cross(cur), id, true) })
+}
+
+func TestFactPageStartsAClaim(cur realm, t *testing.T) {
+	testing.SetRealm(testing.NewCodeRealm(shop))
+	Record(cross(cur), "start", "7")
+	id := itoa(facts.Get(shop + ":start").(*fact).id)
+	has(t, Render("f/"+id), home+":new?fact="+id)
+	page := Render("new?fact=" + id)
+	has(t, page, `value="`+shop+`:start"`)
+	has(t, page, `value="7"`)
+	hasNot(t, Render("new"), `value="`+shop)
+}
+
 func TestPagesDoNotPanic(cur realm, t *testing.T) {
 	urequire.NotPanics(t, cur, func() {
-		for _, p := range []string{"", "?page=99", "?page=-1", "a/0", "a/x", "a/999", "a/1/edit", "f", "f/0", "f/1", "new", "docs", "nope", "a/"} {
+		for _, p := range []string{"", "?page=99", "?page=-1", "a/0", "a/x", "a/999", "a/1/edit", "f", "f/0", "f/1", "new", "new?fact=x", "a/1?at=1", "a/1?at=x", "docs", "nope", "a/"} {
 			if Render(p) == "" {
 				t.Errorf("empty page for %q", p)
 			}

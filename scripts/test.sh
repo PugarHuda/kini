@@ -2,23 +2,26 @@
 # Lints and tests every package against the Gno checkout in $GNOROOT.
 # The packages are copied into its examples workspace, so imports resolve from
 # the checkout. This also avoids the module cache, whose paths break on Windows.
-# pools is left out: it imports GnoSwap, which is on chain but not in the checkout.
-# "deploy.sh simulate" checks it against the live chain.
+# pools and lamp import GnoSwap and Lamplighter, which are on chain but not in
+# the checkout. They are tested only if you copied those packages into it.
 set -euo pipefail
 : "${GNOROOT:?set GNOROOT to a gnolang/gno checkout at v1.9.0}"
 gno=${GNO:-gno}
 cd "$(dirname "$0")/.."
 src=$PWD
 ws=$(cd "$GNOROOT" && pwd)/examples/gno.land
+pkgs="p/claim r/kini r/cafe r/office r/sources r/notes r/witness"
+lamplighter=$ws/r/g1zjumaghw5cgzhyj46eygvd452p6the6n56dppx/lamplighter/registry/v2
+[ -d "$ws/r/gnoswap/pool" ] && [ -d "$lamplighter" ] && pkgs="$pkgs r/pools r/lamp"
 trap 'rm -rf "$ws/p/nym-kiniapp001" "$ws/r/nym-kiniapp001"' EXIT
 rm -rf "$ws/p/nym-kiniapp001" "$ws/r/nym-kiniapp001"
-for pkg in p/claim r/kini r/cafe r/office r/sources; do
+for pkg in $pkgs; do
   dir=$ws/${pkg%%/*}/nym-kiniapp001/${pkg#*/}/v0
   mkdir -p "$dir"
   cp "$src/${pkg#*/}"/* "$dir/"
 done
 cd "$ws/.."
-for pkg in p/claim r/kini r/cafe r/office r/sources; do
+for pkg in $pkgs; do
   dir=./gno.land/${pkg%%/*}/nym-kiniapp001/${pkg#*/}/v0
   "$gno" lint "$dir"
   "$gno" test "$@" "$dir"

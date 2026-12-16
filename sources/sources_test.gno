@@ -13,6 +13,7 @@ func TestRefreshReportsEverySource(cur realm, t *testing.T) {
 		"validators":       validatorCount(),
 		"registered-names": nameCount(),
 		"wrapped-gnot":     wrappedGnot(),
+		"names-open":       "yes",
 	} {
 		got, _, ok := kini.Fact("gno.land/r/nym-kiniapp001/sources/v0:" + name)
 		uassert.True(t, ok, name)

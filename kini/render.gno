@@ -4,6 +4,7 @@ import (
 	"chain/runtime"
 	"strconv"
 	"strings"
+	"time"
 
 	"gno.land/p/moul/txlink/v0"
 	"gno.land/p/nt/markdown/sanitize/v0"
@@ -44,12 +45,20 @@ func renderHome(w *mux.ResponseWriter, req *mux.Request) {
 		w.Write("## What just changed\n\n")
 		for _, id := range recent {
 			f := factsByID.Get(idKey(id)).(*fact)
-			w.Write("- " + f.link() + " went from " + bold(f.previous()) + " to " + bold(f.value()) + " at block " + num(f.changed()) + "\n")
+			w.Write("- " + f.link() + " went from " + bold(f.previous()) + " to " + bold(f.value()) + " at block " + num(f.last().height) + reason(f.last().note) + "\n")
 		}
 		w.Write("\n")
 	}
 
-	w.Write("## Articles\n\n")
+	if len(picks) > 0 {
+		w.Write("## Picked\n\n")
+		for _, id := range picks {
+			a := getArticle(id)
+			w.Write("### " + a.link() + "\n\n" + a.summary(0) + "\n\n")
+		}
+	}
+
+	w.Write("## Latest articles\n\n")
 	if articles.Size() == 0 {
 		w.Write("Nothing here yet. Be the first to write one.\n")
 		return
@@ -57,7 +66,7 @@ func renderHome(w *mux.ResponseWriter, req *mux.Request) {
 	page := pageOf(req)
 	articles.ReverseIterateByOffset((page-1)*pageSize, pageSize, func(_ string, v any) bool {
 		a := v.(*article)
-		w.Write("### " + a.link() + "\n\n" + a.summary() + "\n\n")
+		w.Write("### " + a.link() + "\n\n" + a.summary(0) + "\n\n")
 		return false
 	})
 	w.Write(pager(home+":", page, articles.Size()))
@@ -68,47 +77,128 @@ func renderArticle(w *mux.ResponseWriter, req *mux.Request) {
 	if a == nil {
 		return
 	}
+	url := home + ":a/" + itoa(a.id)
+	at := int64(atoi(req.Query.Get("at")))
 	w.Write("# " + sanitize.InlineText(a.title) + "\n\n")
-	w.Write("By " + a.author.String() + " · revision " + itoa(a.revision) + " · block " + num(a.height) + " · " + a.summary() + "\n\n")
+	if at > 0 {
+		w.Write("> [!INFO] This is how the claims stood at block " + num(at) + "\n> The text is today's, and maximum ages are ignored. [Back to now](" + url + ")\n\n")
+	}
+	w.Write("By " + a.author.String() + " · revision " + itoa(a.revision) + " · block " + num(a.height) + " · " + a.summary(at) + "\n\n")
 	w.Write(sanitize.Block(a.body))
 	if len(a.claims) > 0 {
 		w.Write("## Claims\n\n")
 	}
 	for _, s := range a.claims {
-		w.Write(s.render(a.id))
+		w.Write(s.render(a.id, at))
+	}
+	if changed := a.lastChange(); at == 0 && changed > 1 {
+		w.Write("[See the claims before the last change](" + url + "?at=" + num(changed-1) + ")\n\n")
 	}
 	w.Write("---\n\n" + button("Edit", home+":a/"+itoa(a.id)+"/edit", "outline") + button("All articles", home, "outline") + "\n")
 }
 
-func (s statement) render(id int) string {
-	st := s.status()
+// lastChange is the block where a fact behind the claims last changed, or 0. A
+// first report is not a change.
+func (a *article) lastChange() int64 {
+	out := int64(0)
+	for _, s := range a.claims {
+		for _, f := range []*fact{s.fact, s.other} {
+			if f != nil && len(f.history) > 1 && f.last().height > out {
+				out = f.last().height
+			}
+		}
+	}
+	return out
+}
+
+func (s *statement) render(id int, at int64) string {
+	st := s.status(at)
 	kind := map[claim.Status]string{claim.True: "SUCCESS", claim.False: "CAUTION", claim.Unsupported: "CAUTION", claim.Stale: "WARNING", claim.NoData: "NOTE"}[st]
 	out := "> [!" + kind + "] " + st.String() + ": " + sanitize.InlineText(s.text) + "\n"
-	number := premise{id, s.n}.String()
+	number := premise{article: id, n: s.n}.String()
+	if s.until != 0 {
+		return out + "> Claim " + number + ". Holds until " + bold(s.deadline()) + ".\n\n"
+	}
 	if s.fact == nil {
-		out += "> Conclusion " + number + ". Holds while all of these are true:\n>\n"
+		out += "> Conclusion " + number + ". Holds while all of these hold:\n>\n"
 		for _, p := range s.restsOn {
-			base, ok := p.find()
-			if !ok {
+			base := p.find()
+			if base == nil {
 				out += "> - Claim " + p.String() + ", removed by its author\n"
 				continue
 			}
-			out += "> - " + base.status().String() + ": [" + sanitize.InlineText(base.text) + "](" + home + ":a/" + itoa(p.article) + ")\n"
+			out += "> - " + base.status(at).String() + ": " + p.link(base)
+			if p.not {
+				out += " (must not hold)"
+			}
+			out += "\n"
+		}
+		if root, base := s.rootCause(at); base != nil {
+			out += ">\n> Root cause: " + root.link(base) + " is " + base.status(at).String() + ".\n"
 		}
 		return out + "\n"
 	}
-	out += "> Claim " + number + ". Holds while " + s.fact.link() + " is " + opWords[s.op] + bold(s.want) + ".\n>\n"
+	want := bold(s.want)
+	if s.other != nil {
+		want = s.other.link()
+	}
+	out += "> Claim " + number + ". Holds while " + s.fact.link() + " is " + opWords[s.op] + want + ".\n>\n"
+	if at != 0 {
+		return out + "\n"
+	}
 
 	f := s.fact
-	if !f.reported() {
-		return out + "> The realm has not reported " + code(f.key) + " yet.\n\n"
+	for _, f := range []*fact{s.fact, s.other} {
+		if f != nil && !f.reported() {
+			return out + "> The realm has not reported " + code(f.key) + " yet.\n\n"
+		}
 	}
 	out += "> Now " + bold(f.value()) + ", reported at block " + num(f.height)
+	if s.other != nil {
+		out += ", against " + bold(s.other.value()) + ", reported at block " + num(s.other.height)
+	}
+	if left := s.left(); left > 0 {
+		out += ". This goes stale in " + num(left) + " blocks"
+	}
 	if st == claim.Stale {
 		source, _, _ := strings.Cut(f.key, ":")
 		out += ". This claim only trusts reports up to " + num(s.maxAge) + " blocks old. [Ask the source for a new one](" + strings.TrimPrefix(source, "gno.land") + ")"
 	}
 	return out + ".\n\n"
+}
+
+// rootCause follows a conclusion that rests on broken conclusions down to the
+// claim that broke. It returns nothing if that claim is already in plain sight.
+func (s *statement) rootCause(at int64) (premise, *statement) {
+	if s.status(at) != claim.Unsupported {
+		return premise{}, nil
+	}
+	for depth := 0; ; depth++ {
+		var broken premise
+		for _, p := range s.restsOn {
+			if st := p.status(at); st == claim.False || st == claim.Unsupported {
+				broken = p
+				break
+			}
+		}
+		base := broken.find()
+		if base == nil {
+			return premise{}, nil
+		}
+		if broken.not || len(base.restsOn) == 0 {
+			if depth == 0 {
+				base = nil
+			}
+			return broken, base
+		}
+		s = base
+	}
+}
+
+func (s *statement) deadline() string { return time.Unix(s.until, 0).UTC().Format(time.RFC3339) }
+
+func (p premise) link(s *statement) string {
+	return "[" + sanitize.InlineText(s.text) + "](" + home + ":a/" + itoa(p.article) + ")"
 }
 
 var opWords = map[string]string{claim.Is: "", claim.IsNot: "not ", claim.AtLeast: "at least ", claim.AtMost: "at most "}
@@ -122,12 +212,16 @@ func renderEdit(w *mux.ResponseWriter, req *mux.Request) {
 	w.Write("# Edit: " + sanitize.InlineText(a.title) + "\n\nOnly the author, " + a.author.String() + ", can save changes.\n\n")
 	w.Write("## Add a claim\n\n")
 	w.Write("<gno-form exec=\"AddClaim\">\n")
-	w.Write(input("id", "Article", id, true) + claimInputs() + "</gno-form>\n\n")
+	w.Write(input("id", "Article", id, true) + claimInputs("", "") + "</gno-form>\n\n")
 
-	w.Write("## Add a conclusion\n\nA conclusion holds only while the claims it rests on hold. They can be anyone's. Each claim shows its number, such as 1.2.\n\n")
+	w.Write("## Add a conclusion\n\nA conclusion holds only while the claims it rests on hold. They can be anyone's. Each claim shows its number, such as 1.2. Write !1.2 if that claim must not hold.\n\n")
 	w.Write("<gno-form exec=\"AddConclusion\">\n" + input("id", "Article", id, true))
 	w.Write(input("text", "The conclusion, in plain words", "", false))
 	w.Write(input("restsOn", "Rests on, for example 1.2, 3.1", "", false) + "</gno-form>\n\n")
+
+	w.Write("## Add a deadline\n\n<gno-form exec=\"AddDeadline\">\n" + input("id", "Article", id, true))
+	w.Write(input("text", "What is true until then", "", false))
+	w.Write(input("until", "Until, for example 2026-12-31T23:59:59Z", "", false) + "</gno-form>\n\n")
 
 	if len(a.claims) > 0 {
 		w.Write("## Remove a claim\n\n")
@@ -143,20 +237,25 @@ func renderEdit(w *mux.ResponseWriter, req *mux.Request) {
 	w.Write("<gno-textarea name=\"body\" placeholder=\"Body (Markdown)\" rows=\"10\" value=\"" + attrLines(a.body) + "\" />\n</gno-form>\n")
 }
 
-func claimInputs() string {
+func claimInputs(fact, want string) string {
 	out := input("text", "The claim, in plain words", "", false)
-	out += input("fact", "Fact, for example gno.land/r/name/realm:fact-name", "", false)
+	out += input("fact", "Fact, for example gno.land/r/name/realm:fact-name", fact, false)
 	for _, op := range []string{claim.Is, claim.IsNot, claim.AtLeast, claim.AtMost} {
 		out += "<gno-select name=\"op\" value=\"" + op + "\" />\n"
 	}
-	out += input("want", "Expected value", "", false)
+	out += input("want", "Expected value, or another fact", want, false)
 	return out + input("maxAge", "Goes stale after this many blocks (0 = never)", "0", false)
 }
 
-func renderNew(w *mux.ResponseWriter, _ *mux.Request) {
+func renderNew(w *mux.ResponseWriter, req *mux.Request) {
+	key, value := "", ""
+	if f, ok := factsByID.Get(idKey(atoi(req.Query.Get("fact")))).(*fact); ok {
+		key = f.key
+		value, _ = f.valueAt(0)
+	}
 	w.Write("# Write an article\n\nStart with the text and one claim. Pick a fact from [the list](" + home + ":f) and copy its key. You can add more claims later with Edit.\n\n")
 	w.Write("<gno-form exec=\"PublishWithClaim\">\n" + input("title", "Title", "", false))
-	w.Write("<gno-textarea name=\"body\" placeholder=\"Body (Markdown)\" rows=\"10\" />\n" + claimInputs() + "</gno-form>\n")
+	w.Write("<gno-textarea name=\"body\" placeholder=\"Body (Markdown)\" rows=\"10\" />\n" + claimInputs(key, value) + "</gno-form>\n")
 }
 
 func renderFacts(w *mux.ResponseWriter, req *mux.Request) {
@@ -188,6 +287,7 @@ func renderFact(w *mux.ResponseWriter, req *mux.Request) {
 	source, name, _ := strings.Cut(f.key, ":")
 	path := strings.TrimPrefix(source, "gno.land")
 	w.Write("# " + sanitize.InlineText(name) + "\n\nKey: " + code(f.key) + "\n\n")
+	w.Write(button("Write a claim about this", home+":new?fact="+itoa(f.id), "") + "\n")
 	if !f.reported() {
 		w.Write("A claim refers to this fact, but [" + sanitize.InlineText(source) + "](" + path + ") has not reported it yet.\n\n")
 		w.Write(f.citations())
@@ -201,24 +301,46 @@ func renderFact(w *mux.ResponseWriter, req *mux.Request) {
 		w.Write("block " + num(c.height) + " : " + label(c.value) + "\n")
 	}
 	w.Write("```\n\n")
+	for i := len(f.history) - 1; i >= 0; i-- {
+		if c := f.history[i]; c.note != "" {
+			w.Write("- Block " + num(c.height) + ", " + bold(c.value) + reason(c.note) + "\n")
+		}
+	}
+	w.Write("\n")
 
 	w.Write(f.citations())
 }
 
-// citations lists the articles that depend on f, newest first.
+// citations lists every claim that depends on f and, under each, the conclusions
+// that rest on it: all that can change when f does.
 func (f *fact) citations() string {
 	if len(f.citedBy) == 0 {
 		return ""
 	}
-	out, seen := "## Articles that depend on it\n\n", map[int]bool{}
-	// ponytail: newest 50 only; page this if a fact ever gets more citations.
-	for i := len(f.citedBy) - 1; i >= 0 && len(seen) < 50; i-- {
-		if id := f.citedBy[i]; !seen[id] {
-			seen[id] = true
-			out += "- " + getArticle(id).link() + "\n"
+	// ponytail: the first maxImpact only; page this if a fact ever gets more.
+	room := maxImpact
+	return "## What depends on it\n\n" + impact(f.citedBy, "", &room)
+}
+
+func impact(refs []premise, indent string, room *int) string {
+	out := ""
+	for _, p := range refs {
+		if *room == 0 {
+			return out + indent + "- and more\n"
 		}
+		*room--
+		s := p.find()
+		out += indent + "- " + s.status(0).String() + ": " + sanitize.InlineText(s.text) + ", in " + getArticle(p.article).link() + "\n"
+		out += impact(s.above, indent+"  ", room)
 	}
 	return out
+}
+
+func reason(note string) string {
+	if note == "" {
+		return ""
+	}
+	return ": " + sanitize.InlineText(note)
 }
 
 func renderDocs(w *mux.ResponseWriter, _ *mux.Request) {
@@ -236,6 +358,8 @@ func renderDocs(w *mux.ResponseWriter, _ *mux.Request) {
 | NO DATA | Nothing was reported, or a number was needed and there is none |
 | UNSUPPORTED | A conclusion, and something it rests on no longer holds |
 
+A claim can also compare two facts, such as reserves and supply: use the key of the second fact as the expected value. A deadline holds until a date.
+
 A conclusion rests on other claims instead of a fact. When one of them breaks, every conclusion above it is marked too, in any article by any author.
 
 ## Report a fact from your realm
@@ -249,7 +373,7 @@ func SetPrice(cur realm, price int) {
 	kini.Record(cross(cur), "coffee-price", strconv.Itoa(price))
 }
 ` + "```\n" + `
-The fact is stored under your realm path. No wallet and no other realm can write it. Record never panics: it returns false and changes nothing if it refuses.
+Use RecordWithNote to add a short reason, such as "beans got dearer". The fact is stored under your realm path. No wallet and no other realm can write it. Record never panics: it returns false and changes nothing if it refuses.
 
 ## Use a claim in your realm
 
@@ -258,6 +382,8 @@ The fact is stored under your realm path. No wallet and no other realm can write
 }
 ` + "```\n" + `
 ## Read it from a program
+
+StatusAt(article, claim, block) tells how a claim stood at an earlier block. Add ?at=block to an article to see it.
 
 Render the paths ` + "`json`" + ` and ` + "`json/1`" + ` with vm/qrender.
 
@@ -274,13 +400,13 @@ func (a *article) link() string {
 }
 
 // summary counts the claims by status, worst first.
-func (a *article) summary() string {
+func (a *article) summary(at int64) string {
 	if len(a.claims) == 0 {
 		return "no claims yet"
 	}
 	count := map[claim.Status]int{}
 	for _, s := range a.claims {
-		count[s.status()]++
+		count[s.status(at)]++
 	}
 	var parts []string
 	for _, st := range []claim.Status{claim.False, claim.Unsupported, claim.Stale, claim.NoData, claim.True} {
@@ -296,7 +422,7 @@ func (f *fact) link() string {
 	return "[" + sanitize.InlineText(name) + "](" + home + ":f/" + itoa(f.id) + ")"
 }
 
-func (f *fact) changed() int64 { return f.history[len(f.history)-1].height }
+func (f *fact) last() change { return f.history[len(f.history)-1] }
 
 func (f *fact) previous() string {
 	if len(f.history) < 2 {
@@ -405,6 +531,22 @@ func renderIndexJSON(w *mux.ResponseWriter, _ *mux.Request) {
 		w.Write(v.(*article).json(false))
 		return false
 	})
+	w.Write(`],"picks":[`)
+	for i, id := range picks {
+		if i > 0 {
+			w.Write(",")
+		}
+		w.Write(itoa(id))
+	}
+	w.Write(`],"recent":[`)
+	for i, id := range recent {
+		if i > 0 {
+			w.Write(",")
+		}
+		f := factsByID.Get(idKey(id)).(*fact)
+		w.Write(`{"fact":` + quote(f.key) + `,"factID":` + itoa(id) + `,"from":` + quote(f.previous()) + `,"to":` + quote(f.value()) +
+			`,"note":` + quote(f.last().note) + `,"height":` + num(f.last().height) + "}")
+	}
 	w.Write("]}")
 }
 
@@ -428,12 +570,22 @@ func (a *article) json(full bool) string {
 		if i > 0 {
 			out += ","
 		}
-		out += `{"n":` + itoa(s.n) + `,"text":` + quote(s.text) + `,"status":` + quote(s.status().String())
+		out += `{"n":` + itoa(s.n) + `,"text":` + quote(s.text) + `,"status":` + quote(s.status(0).String())
+		if s.until != 0 {
+			out += `,"until":` + quote(s.deadline()) + "}"
+			continue
+		}
 		if s.fact == nil {
 			out += `,"restsOn":` + premisesJSON(s.restsOn) + "}"
 			continue
 		}
-		out += `,"fact":` + quote(s.fact.key) + `,"op":` + quote(s.op) + `,"want":` + quote(s.want) + `,"maxAge":` + num(s.maxAge)
+		out += `,"fact":` + quote(s.fact.key) + `,"op":` + quote(s.op)
+		want := s.want
+		if s.other != nil {
+			want, _ = s.other.valueAt(0)
+			out += `,"wantFact":` + quote(s.other.key)
+		}
+		out += `,"want":` + quote(want) + `,"maxAge":` + num(s.maxAge) + `,"left":` + num(s.left())
 		if f := s.fact; f.reported() {
 			out += `,"now":` + quote(f.value()) + `,"reported":` + num(f.height) + `,"factID":` + itoa(f.id)
 		}
@@ -448,8 +600,15 @@ func premisesJSON(premises []premise) string {
 		if i > 0 {
 			out += ","
 		}
-		base, _ := p.find() // a removed claim has no text and no status
-		out += `{"article":` + itoa(p.article) + `,"n":` + itoa(p.n) + `,"text":` + quote(base.text) + `,"status":` + quote(Status(p.article, p.n)) + "}"
+		text := ""
+		if base := p.find(); base != nil { // a removed claim has no text and no status
+			text = base.text
+		}
+		out += `{"article":` + itoa(p.article) + `,"n":` + itoa(p.n) + `,"text":` + quote(text) + `,"status":` + quote(Status(p.article, p.n))
+		if p.not {
+			out += `,"not":true`
+		}
+		out += "}"
 	}
 	return out + "]"
 }

@@ -34,6 +34,15 @@ h1,h2,.said{font-variant-numeric:lining-nums}
 .true .mark{color:var(--ok)}.false .mark,.unsupported .mark{color:var(--pen)}.stale .mark{color:var(--old)}
 del{text-decoration:none;background:linear-gradient(var(--pen),var(--pen)) 0 55%/100% .14em no-repeat}
 ins{color:var(--pen);text-decoration:none;font-style:italic}
+.panel{margin-top:2rem;padding-top:1.25rem;border-top:1px solid var(--rule)}
+.row{display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:center}
+button{font:inherit;font-size:.9375rem;padding:.45rem .9rem;color:var(--ink);background:none;border:1px solid var(--soft);border-radius:4px;cursor:pointer}
+button:hover{border-color:var(--ink)}button:disabled{opacity:.6;cursor:wait}
+button:focus-visible,summary:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid var(--ok);outline-offset:2px}
+summary{cursor:pointer}pre{overflow-x:auto;padding:.75rem;background:var(--paper);font-size:.875rem}
+.write{display:grid;gap:1rem}.write label{display:grid;gap:.3rem;font-size:.9375rem}
+.write input,.write textarea,.write select{font:inherit;width:100%;padding:.5rem .65rem;color:inherit;background:var(--paper);border:1px solid var(--soft);border-radius:4px}
+.write button{justify-self:start;background:var(--ink);color:var(--sheet)}
 .fresh del{animation:strike .5s ease-out}.fresh ins{animation:show .4s .4s backwards}
 @keyframes strike{from{background-size:0 .14em}}@keyframes show{from{opacity:0}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
@@ -44,15 +53,16 @@ footer{color:var(--soft);font-size:.9375rem;padding-block:1.25rem 3rem}
 <main id="page"><p>Reading the chain…</p></main>
 <footer>Read straight from a public gno.land node, every 5 seconds. There is no server behind this page. <a id="source">Open on gno.land</a></footer>
 <script type="module">
-const REALM = '/r/nym-kiniapp001/kini/v0'
 const NETS = {
-  main: { name: 'mainnet', rpc: 'https://rpc.gno.land', web: 'https://gno.land' },
-  onyx: { name: 'Onyx testnet', rpc: 'https://rpc.onyx.testnets.gno.land', web: 'https://onyx.testnets.gno.land' },
-  local: { name: 'local chain', rpc: 'http://127.0.0.1:26657', web: 'http://127.0.0.1:8888' },
+  main: { name: 'mainnet', v: 'v0', chain: 'gnoland-1', rpc: 'https://rpc.gno.land', web: 'https://gno.land' },
+  onyx: { name: 'Onyx testnet', v: 'v1', chain: 'onyx-1', rpc: 'https://rpc.onyx.testnets.gno.land', web: 'https://onyx.testnets.gno.land' },
+  local: { name: 'local chain', v: 'v0', chain: 'dev', rpc: 'http://127.0.0.1:26657', web: 'http://127.0.0.1:8888' },
 }
-const DEFAULT_NET = 'onyx' // switch to main once the realms are live there
+const DEFAULT_NET = 'onyx' // switch to main once the realms are live there, also in lib/chain.js
 const query = new URLSearchParams(location.search).get('net')
 const net = NETS[Object.hasOwn(NETS, query) ? query : DEFAULT_NET]
+const at = name => `/r/nym-kiniapp001/${name}/${net.v}`
+const REALM = at('kini')
 const page = document.getElementById('page'), netLabel = document.getElementById('net')
 
 // el builds nodes with text only, so nothing from the chain is parsed as HTML.
@@ -98,9 +108,9 @@ function prose(body) {
 // out and the live one is written beside it.
 function said(c) {
   const p = el('p', { className: 'said' })
-  const at = c.status === 'NO LONGER TRUE' && c.op === 'is' ? c.text.lastIndexOf(c.want) : -1
-  if (at < 0) p.append(c.text)
-  else p.append(c.text.slice(0, at), el('del', {}, c.want), ' ', el('ins', {}, c.now), c.text.slice(at + c.want.length))
+  const pos = c.status === 'NO LONGER TRUE' && c.op === 'is' ? c.text.lastIndexOf(c.want) : -1
+  if (pos < 0) p.append(c.text)
+  else p.append(c.text.slice(0, pos), el('del', {}, c.want), ' ', el('ins', {}, c.now), c.text.slice(pos + c.want.length))
   return p
 }
 
@@ -108,13 +118,15 @@ function claimRow(c, before) {
   const [kind, label] = KIND[c.status] ?? KIND['NO DATA']
   const row = (...about) => el('li', { className: kind + (before && before !== c.status ? ' fresh' : '') },
     el('p', { className: 'mark' }, label), el('div', {}, said(c), ...about))
-  if (c.restsOn) return row(el('p', { className: 'note' }, 'A conclusion. It holds while all of these are true:'),
+  if (c.until) return row(el('p', { className: 'note' }, `Holds until ${new Date(c.until).toLocaleString(undefined, { dateStyle: 'long', timeStyle: 'short' })}.`))
+  if (c.restsOn) return row(el('p', { className: 'note' }, 'A conclusion. It holds while all of these hold:'),
     el('ul', { className: 'note' }, ...c.restsOn.map(p => el('li', {}, p.status
-      ? el('a', { href: `#${p.article}` }, p.text) : `Claim ${p.article}.${p.n}, removed by its author`, p.status && `: ${p.status.toLowerCase()}`))))
+      ? el('a', { href: `#${p.article}` }, p.text) : `Claim ${p.article}.${p.n}, removed by its author`, p.status && `: ${p.status.toLowerCase()}`, p.not ? ' (must not hold)' : ''))))
   const fact = c.fact.slice(c.fact.indexOf(':') + 1)
   const now = c.now === undefined ? 'Nothing has been reported yet.' : `Now ${c.now}, reported at block ${c.reported}.`
   return row(el('p', { className: 'note' }, `Holds while `,
-    c.factID ? link(`${REALM}:f/${c.factID}`, fact) : fact, ` ${OPS[c.op] ?? c.op} ${c.want}. ${now}`))
+    c.factID ? link(`${REALM}:f/${c.factID}`, fact) : fact, ` ${OPS[c.op] ?? c.op} ${c.wantFact ? `${c.wantFact.slice(c.wantFact.indexOf(':') + 1)} (${c.want || 'not reported'})` : c.want}. ${now}`,
+    c.left ? ` Goes stale in ${c.left} blocks.` : ''))
 }
 
 function tally(claims) {
@@ -124,19 +136,113 @@ function tally(claims) {
   return Object.keys(KIND).filter(k => n[k]).map(k => `${n[k]} ${k.toLowerCase()}`).join(', ')
 }
 
+// send asks the Adena wallet to sign one call. networkInfo makes Adena offer the
+// right network, so nobody has to switch by hand.
+async function send(realm, func, ...args) {
+  const adena = window.adena
+  if (!adena) throw new Error('This needs the Adena wallet, a browser extension from adena.app')
+  const link = await adena.AddEstablish('Kini')
+  if (link.status !== 'success' && link.type !== 'ALREADY_CONNECTED') throw new Error(link.message)
+  const account = await adena.GetAccount()
+  if (account.status !== 'success') throw new Error(account.message)
+  const out = await adena.DoContract({
+    messages: [{ type: '/vm.m_call', value: { caller: account.data.address, send: '', pkg_path: 'gno.land' + at(realm), func, args: args.map(String) } }],
+    networkInfo: { chainId: net.chain, rpcUrl: net.rpc },
+  })
+  if (out.status !== 'success') throw new Error(out.message)
+}
+
+// action is a button that sends a call and says how it went next to itself.
+function action(label, said, call, done) {
+  const button = el('button', { type: 'button' }, label)
+  button.onclick = async () => {
+    button.disabled = true
+    said.textContent = 'Confirm in your wallet…'
+    try { await call(); said.textContent = 'Done. It is on the chain.'; done?.() }
+    catch (err) { said.textContent = err.message }
+    button.disabled = false
+  }
+  return button
+}
+
+function demo() {
+  const said = el('p', { className: 'note', role: 'status' })
+  return el('section', { className: 'panel' }, el('h2', {}, 'Break an article yourself'),
+    el('p', {}, 'Change the price of coffee in the demo shop, then open the article about it. Nobody will have edited it.'),
+    el('p', { className: 'row' }, action('Raise the price to 30000', said, () => send('cafe', 'SetPrice', 30000)),
+      action('Put it back to 25000', said, () => send('cafe', 'SetPrice', 25000)),
+      action('Order for the office', said, () => send('office', 'Order', 2))), said,
+    el('p', { className: 'note' }, 'The office refuses orders while its own published terms are not true. Needs Adena and a little GNOT for gas.'))
+}
+
+function write() {
+  document.title = 'Write · Kini'
+  const form = el('form', { className: 'write' })
+  const field = (name, label, props = {}, tag = 'input') => form.append(el('label', {}, label, el(tag, { name, required: true, ...props })))
+  field('title', 'Title', { maxLength: 120 })
+  field('body', 'Text', { rows: 8, maxLength: 8000 }, 'textarea')
+  field('text', 'One claim, in plain words', { maxLength: 200 })
+  field('fact', 'The fact behind it', { placeholder: 'gno.land/r/name/realm:fact-name' })
+  const op = el('select', { name: 'op' }, ...Object.entries(OPS).map(([value, text]) => el('option', { value }, text)))
+  form.append(el('label', {}, 'holds while that fact', op))
+  field('want', 'this value, or the key of another fact', {})
+  field('maxAge', 'Goes stale after this many blocks (0 is never)', { type: 'number', min: 0, value: 0 })
+  const said = el('p', { className: 'note', role: 'status' })
+  const button = action('Publish', said, () => {
+    if (!form.reportValidity()) throw new Error('Fill in every field first')
+    const v = Object.fromEntries(new FormData(form))
+    return send('kini', 'PublishWithClaim', v.title, v.body, v.text, v.fact, v.op, v.want, v.maxAge)
+  }, () => { location.hash = '' })
+  form.onsubmit = e => { e.preventDefault(); button.click() }
+  form.append(button, said)
+  return [el('h1', {}, 'Write an article'), el('p', {}, 'Pick a fact from ', link(`${REALM}:f`, 'the list'), ' and copy its key.'), form]
+}
+
+// follow tells the reader about changes while this page is open. The feed does
+// the same without it.
+let following = 0
+function follow(a) {
+  const button = el('button', { type: 'button' }, following === a.id ? 'Watching this article' : 'Tell me when this changes')
+  button.onclick = async () => {
+    if (!('Notification' in window) || await Notification.requestPermission() !== 'granted') {
+      button.textContent = 'Notifications are blocked. Use the feed instead'
+      return
+    }
+    following = a.id
+    button.textContent = 'Watching this article'
+  }
+  return button
+}
+
+function share(a) {
+  const q = new URLSearchParams(query ? { net: query, a: a.id } : { a: a.id })
+  const here = `${location.origin}${location.pathname}${query ? `?net=${query}` : ''}#${a.id}`
+  const badge = `${location.origin}/api/badge?${q}`
+  return el('details', { className: 'panel' }, el('summary', {}, 'Put a live badge on your page'),
+    el('p', {}, el('img', { src: badge, alt: 'Live status of this article', height: 20 })),
+    el('pre', {}, el('code', {}, `[![Kini](${badge})](${here})`)),
+    el('p', { className: 'note' }, 'It shows the worst status among the claims. Add &c=1 for a single claim.'))
+}
+
 let shown = '', last = {}, timer = 0
 
 async function draw() {
   clearTimeout(timer)
+  if (location.hash === '#new') {
+    shown = ''
+    document.getElementById('source').href = net.web + REALM + ':new'
+    page.replaceChildren(...write())
+    return
+  }
   const id = /^#(\d+)$/.exec(location.hash)?.[1] ?? ''
   const path = id ? `json/${id}` : 'json'
   document.getElementById('source').href = net.web + REALM + (id ? `:a/${id}` : '')
   try {
     const data = await read(path)
-    if (id !== (/^#(\d+)$/.exec(location.hash)?.[1] ?? '')) return // moved on while loading
-    const text = JSON.stringify(id ? data : data.articles)
+    if (id !== (/^#(\d+)$/.exec(location.hash)?.[1] ?? '') || location.hash === '#new') return // moved on while loading
+    const text = JSON.stringify(id ? data : [data.articles, data.picks])
     if (path + text !== shown) {
-      page.replaceChildren(...(id ? article(data) : index(data.articles)))
+      page.replaceChildren(...(id ? article(data) : index(data)))
       shown = path + text
     }
     netLabel.textContent = `Live from ${net.name}`
@@ -148,21 +254,27 @@ async function draw() {
   timer = setTimeout(draw, 5000)
 }
 
-function index(articles) {
+function index({ articles, picks = [] }) {
   document.title = 'Kini: articles that know when they stop being true'
   if (!articles.length) return [el('h1', {}, 'No articles yet'), el('p', {}, link(`${REALM}:new`, 'Write the first one'))]
-  return [el('h1', {}, 'Read it while it is true'), el('ul', { className: 'list' }, ...articles.map(a =>
-    el('li', {}, el('h2', {}, el('a', { href: `#${a.id}` }, a.title)), el('p', { className: 'meta' }, tally(a.claims)))))]
+  const first = picks.map(id => articles.find(a => a.id === id)).filter(Boolean)
+  return [el('h1', {}, 'Read it while it is true'), el('ul', { className: 'list' }, ...[...first, ...articles.filter(a => !first.includes(a))].map(a =>
+    el('li', {}, el('h2', {}, el('a', { href: `#${a.id}` }, a.title)), el('p', { className: 'meta' }, tally(a.claims))))),
+    el('p', {}, el('a', { href: '#new' }, 'Write an article')), demo()]
 }
 
 function article(a) {
   if (!a) return [el('h1', {}, 'No such article'), el('p', {}, el('a', { href: '#' }, 'See all articles'))]
   const before = last.id === a.id ? last.status : {}
+  const turned = a.claims.filter(c => before[c.n] && before[c.n] !== c.status)
+  if (turned.length && following === a.id) new Notification(a.title, { body: turned.map(c => `${c.status}: ${c.text}`).join('\n') })
   last = { id: a.id, status: Object.fromEntries(a.claims.map(c => [c.n, c.status])) }
   document.title = `${a.title} · Kini`
   return [el('h1', {}, a.title), ...prose(a.body),
     el('ol', { className: 'claims' }, ...a.claims.map(c => claimRow(c, before[c.n]))),
-    el('p', { className: 'meta' }, `Revision ${a.revision}, by ${a.author}`)]
+    el('p', { className: 'meta' }, `Revision ${a.revision}, by ${a.author}`),
+    el('p', { className: 'row' }, follow(a), el('a', { href: `api/feed?${new URLSearchParams(query ? { net: query, a: a.id } : { a: a.id })}` }, 'Feed'), link(`${at('notes')}:${a.id}`, 'Reader notes')),
+    share(a)]
 }
 
 addEventListener('hashchange', () => { scrollTo(0, 0); draw() })

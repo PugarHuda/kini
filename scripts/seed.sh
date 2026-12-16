@@ -34,13 +34,13 @@ call kini AddClaim "$id" "You can always get a coffee for 50000 or less" "$ns/ca
 terms=$("$gnokey" query vm/qrender -data "$ns/office/v0:" -remote "$REMOTE" | sed -n 's#.*kini/v0:a/\([0-9]*\)).*#\1#p')
 call kini AddConclusion "$id" "The office keeps buying its coffee here" "$terms.1"
 
-id=$(publish "Gno.land names work today" \
-"On 16 December 2026 the [official docs](https://docs.gno.land/resources/users-and-teams) still said that username-based namespaces are \"not currently supported\", so a package has to live under a raw g1 address.
+id=$(publish "Are the Gno.land docs still right about names?" \
+"The page on [users and teams](https://docs.gno.land/resources/users-and-teams) said on 16 December 2026 that username-based namespaces are \"not currently supported\". The first claim below is that sentence, checked against the chain.
 
-The chain says otherwise. Anyone can register a name such as nym-alice123 in [r/sys/namereg](/r/sys/namereg/v0), and then deploy under it. This realm is an example.
-
-If the registry is ever emptied, the claim below will say so before this article does.")
-call kini AddClaim "$id" "People have registered names on this chain" "$ns/sources/v0:registered-names" at-least 1 $fresh
+Names do work today. Register one such as nym-alice123 in [r/sys/namereg](/r/sys/namereg/v0), then deploy under it. Kini itself lives under a registered name.")
+call kini AddClaim "$id" "Docs: username-based namespaces are not supported (0 registered names)" "$ns/sources/v0:registered-names" is 0 $fresh
+call kini AddClaim "$id" "Anyone can register a name such as nym-alice123" "$ns/sources/v0:names-open" is yes $fresh
+call kini AddConclusion "$id" "You do not have to deploy under a raw g1 address" "!$id.1, $id.2"
 
 id=$(publish "How busy is this chain?" \
 "Three numbers, read on chain by the [sources realm](/r/nym-kiniapp001/sources/v0). Anyone can refresh them, and no server is involved.
@@ -51,10 +51,12 @@ call kini AddClaim "$id" "More than 100 names are registered" "$ns/sources/v0:re
 call kini AddClaim "$id" "At least one million GNOT is wrapped" "$ns/sources/v0:wrapped-gnot" at-least 1000000 $fresh
 
 [ "$CHAIN" = dev ] && exit 0
-id=$(publish "Before you use the GNOT/GNS pool on GnoSwap" \
-"Two things to know before you add liquidity to the [0.3% pool](/r/gnoswap/pool): how much is in it, and what GnoSwap keeps.
+id=$(publish "Are the GnoSwap docs still right about fees?" \
+"The [fees page](https://docs.gnoswap.io/core-concepts/fees) of GnoSwap names its prices, and governance can change them at any time. These claims compare that page with what the [pool realm](/r/gnoswap/pool) charges now.
 
-GnoSwap can change its withdrawal fee at any time. It applies to the swap fees you collect, not to your deposit. The [pools realm](/r/nym-kiniapp001/pools/v0) reads both numbers on chain. This is not financial advice.")
-call kini AddClaim "$id" "The pool holds at least 1000 GNOT" "$ns/pools/v0:gnot-in-gns-pool" at-least 1000 $fresh
+They also name the code this article was written for. If GnoSwap replaces it, the last line stops holding, and everything here needs a new look. This is not financial advice.")
+call kini AddClaim "$id" "Creating a pool costs 100 GNS" "$ns/pools/v0:creation-fee-gns" is 100 $fresh
 call kini AddClaim "$id" "GnoSwap keeps 1% of the swap fees you collect" "$ns/pools/v0:withdrawal-fee-bps" is 100 $fresh
-call kini AddConclusion "$id" "This guide is up to date" "$id.1, $id.2"
+call kini AddClaim "$id" "The pools run the code this article describes, pool/v1" "$ns/pools/v0:pool-code" is gno.land/r/gnoswap/pool/v1 $fresh
+call kini AddConclusion "$id" "The fees page is up to date" "$id.1, $id.2, $id.3"
+call kini Pick "$id" true

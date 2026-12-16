@@ -12,18 +12,19 @@ Kini ("now" in Indonesian) ties the claims in an article to data that gno.land r
 
 Live on the Onyx testnet since 16 December 2026. The mainnet link starts working after the mainnet deployment.
 
-The testnet realms under `v0` run the first version. They do not have conclusions, `office` or `pools` yet.
+On the testnet, `v0` is the first version and `v1` is this code. Mainnet will use `v0` for this code.
 
 | | Link |
 |---|---|
 | Live reader | https://kini-live.vercel.app |
-| App (testnet) | https://onyx.testnets.gno.land/r/nym-kiniapp001/kini/v0 |
-| Demo shop | https://onyx.testnets.gno.land/r/nym-kiniapp001/cafe/v0 |
+| App (testnet) | https://onyx.testnets.gno.land/r/nym-kiniapp001/kini/v1 |
+| Demo shop | https://onyx.testnets.gno.land/r/nym-kiniapp001/cafe/v1 |
+| Feed of changes | https://kini-live.vercel.app/api/feed |
 | App (mainnet) | https://gno.land/r/nym-kiniapp001/kini/v0 |
 
 **In two minutes, with no wallet:** open the app, pick an article, then open a fact to see its history and the source code of the realm that reported it.
 
-**With a wallet:** open the demo shop, choose "Raise it to 30000", and reload the article about coffee. On mainnet, also try to order in the [office](https://gno.land/r/nym-kiniapp001/office/v0): it refuses, because its own document is no longer true.
+**With a wallet:** open the demo shop, choose "Raise it to 30000", and reload the article about coffee. Then try to order in the [office](https://onyx.testnets.gno.land/r/nym-kiniapp001/office/v1): it refuses, because its own document is no longer true. The live reader has buttons for both.
 
 ## How it works
 
@@ -36,19 +37,24 @@ The testnet realms under `v0` run the first version. They do not have conclusion
 ```
 
 - A **fact** belongs to the realm that reported it. Its key is `<realm path>:<name>`, taken from the caller, so no wallet and no other realm can write it.
-- A **claim** is a sentence plus a check: `is`, `is-not`, `at-least` or `at-most`, and an optional maximum age in blocks.
-- A **conclusion** rests on other claims, in any article by any author. When one of them breaks, every conclusion above it becomes UNSUPPORTED. It never becomes false: it may still be right, but nothing supports it.
+- A **claim** is a sentence plus a check: `is`, `is-not`, `at-least` or `at-most`, and an optional maximum age in blocks. It compares a fact with a value, or with another fact, such as reserves with supply. A **deadline** holds until a date.
+- A **conclusion** rests on other claims, in any article by any author. When one of them breaks, every conclusion above it becomes UNSUPPORTED. It never becomes false: it may still be right, but nothing supports it. Write `!1.2` for a claim that must not hold.
+- A **fact page** lists everything that depends on it, through every level of conclusions. An article names the root cause, and `?at=<block>` shows how its claims stood earlier.
 - The **status is never stored**. It is worked out from the fact on every read, so it cannot lag behind the data. Old data is called STALE, not TRUE.
 
 | Package | What it does |
 |---|---|
 | `p/nym-kiniapp001/claim/v0` | The rules, as a pure package. Compares decimals exactly, without floats. |
 | `r/nym-kiniapp001/kini/v0` | Facts, articles and pages |
-| `r/nym-kiniapp001/sources/v0` | Reports facts for realms that do not know Kini: validators, registered names, wrapped GNOT |
-| `r/nym-kiniapp001/pools/v0` | Reports GnoSwap facts: GNOT in the GNOT/GNS pool, and the withdrawal fee |
+| `r/nym-kiniapp001/sources/v0` | Reports facts for realms that do not know Kini: validators, registered names, whether names are open, wrapped GNOT |
+| `r/nym-kiniapp001/pools/v0` | Reports GnoSwap facts: pool size, fees, and which version of the code runs |
+| `r/nym-kiniapp001/lamp/v0` | Refreshes both once a day through [Lamplighter](https://gno.land/r/g1zjumaghw5cgzhyj46eygvd452p6the6n56dppx/lamplighter/registry/v2), a scheduler by another team |
 | `r/nym-kiniapp001/cafe/v0` | The demo shop |
 | `r/nym-kiniapp001/office/v0` | Publishes its terms as an article and refuses orders when they stop being true |
-| `web/index.html` | A live reader in one static file, with no dependencies and no server |
+| `r/nym-kiniapp001/notes/v0` | Reader notes, shown only when people who disagree elsewhere both find them useful |
+| `r/nym-kiniapp001/witness/v0` | Lets a person report what no realm can see, with a bond, a challenge period and a named judge |
+| `web/index.html` | A live reader in one static file, with no dependencies and no server. It can also write, through Adena |
+| `web/api` | A live status badge and an Atom feed |
 
 ## Use it from your realm
 
@@ -77,6 +83,16 @@ if kini.Status(1, 2) != "TRUE" {
 
 Programs and AI agents can read `json` and `json/<article>` through `vm/qrender`.
 
+To explain a change, use `kini.RecordWithNote(cross(cur), "coffee-price", "30000", "beans got dearer")`.
+
+## Put a badge on your page
+
+```md
+[![Kini](https://kini-live.vercel.app/api/badge?a=2)](https://kini-live.vercel.app/#2)
+```
+
+It shows the worst status among the claims of article 2. Add `&c=1` for a single claim.
+
 ## Why Gno
 
 - The article, the check and the data live in one program. Realms call each other directly, so a price change and its effect on an article are one atomic step, with no indexer and no oracle.
@@ -88,12 +104,14 @@ Programs and AI agents can read `json` and `json/<article>` through `vm/qrender`
 - Kini proves **which realm** reported a value, not that the realm is honest. Read the code behind a fact before you trust it.
 - It knows nothing outside gno.land unless a realm reports it.
 - A fact is as fresh as its last report. Claims that need fresh data should set a maximum age.
+- `witness` facts are only as good as the judge the author named. Look at who that is. Bonds are capped at 10 GNOT.
+- `notes` can be fooled by one person with many wallets.
 - The code has tests but no independent audit.
 
 ## Design choices
 
 - **Sources push, Kini never pulls.** Accepting checker objects from other realms would run strangers' code inside a Kini transaction, which the Gno security guide advises against. Kini calls no outside code.
-- **No token, payments or voting.** Data decides a status, not a vote.
+- **No token and no voting in the core.** Data decides a status, not a vote. Bonds and ratings live in separate realms that the core does not know about.
 - **No circles.** A conclusion can only rest on claims that already exist, and claims never change, so a loop cannot be built. It can rest on at most 10 claims, counting what those rest on, which bounds the work of reading a page.
 - **Bounded storage.** A fact keeps its last 10 changes. Measured locally, a price change after the first locks about 0.05 GNOT until the history is full, and a claim about 0.1 to 0.2 GNOT.
 
@@ -105,7 +123,8 @@ Needs the Gno tools at v1.9.0 and a checkout of [gnolang/gno](https://github.com
 
 ```sh
 export GNOROOT=/path/to/gno
-scripts/test.sh            # lint and test all packages except pools, which needs GnoSwap
+scripts/test.sh            # lint and test; pools and lamp need packages from the chain
+node web/lib/check.mjs     # check the badge and the feed
 gnodev local               # run it at http://127.0.0.1:8888
 KEY=... CHAIN=dev REMOTE=127.0.0.1:26657 scripts/seed.sh   # add the sample articles
 ```

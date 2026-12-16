@@ -79,3 +79,11 @@ func TestConclude(t *testing.T) {
 		}
 	}
 }
+
+func TestNot(t *testing.T) {
+	for in, want := range map[Status]Status{True: False, False: True, Unsupported: True, Stale: Stale, NoData: NoData} {
+		if got := Not(in); got != want {
+			t.Errorf("Not(%v) = %v, want %v", in, got, want)
+		}
+	}
+}
