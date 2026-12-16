@@ -10,9 +10,9 @@ gno=${GNO:-gno}
 cd "$(dirname "$0")/.."
 src=$PWD
 ws=$(cd "$GNOROOT" && pwd)/examples/gno.land
-pkgs="p/claim r/kini r/cafe r/office r/sources r/govern r/pledge r/notes r/panel r/witness"
+pkgs="${PKGS:-p/claim r/kini r/cafe r/office r/sources r/govern r/pledge r/notes r/panel r/witness r/sandbox}"
 lamplighter=$ws/r/g1zjumaghw5cgzhyj46eygvd452p6the6n56dppx/lamplighter/registry/v2
-[ -d "$ws/r/gnoswap/pool" ] && [ -d "$lamplighter" ] && pkgs="$pkgs r/pools r/lamp"
+[ -z "${PKGS:-}" ] && [ -d "$ws/r/gnoswap/pool" ] && [ -d "$lamplighter" ] && pkgs="$pkgs r/pools r/lamp"
 trap 'rm -rf "$ws/p/nym-kiniapp001" "$ws/r/nym-kiniapp001"' EXIT
 rm -rf "$ws/p/nym-kiniapp001" "$ws/r/nym-kiniapp001"
 for pkg in $pkgs; do

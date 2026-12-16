@@ -5,6 +5,7 @@ on:
     - cron: '17 6 * * *' # a claim can break without a commit
 permissions:
   contents: read
+  issues: write # to open an issue when a claim in the README breaks
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -12,3 +13,14 @@ jobs:
       - uses: actions/checkout@v4
       - run: node web/lib/check.mjs
       - uses: ./
+      # Like Dependabot: a red build is easy to miss, an issue is not. One at a time.
+      - if: failure() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh label create kini --color c8102e --description "A claim in the docs broke" --force
+          if [ "$(gh issue list --label kini --state open --json number --jq length)" = 0 ]; then
+            gh issue create --label kini --title "A claim in the README is no longer true" \
+              --body "The daily check found a Kini badge that is not TRUE. See $RUN, then fix the text or the claim."
+          fi

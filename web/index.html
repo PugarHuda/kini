@@ -48,6 +48,11 @@ summary{cursor:pointer}pre{overflow-x:auto;padding:.75rem;background:var(--paper
 @keyframes strike{from{background-size:0 .14em}}@keyframes show{from{opacity:0}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
 @media(max-width:34rem){.claims li{grid-template-columns:1fr}}
+.void{color:var(--soft);text-decoration:line-through;text-decoration-color:var(--pen)}
+.panel input{font:inherit;padding:.4rem .5rem;color:inherit;background:var(--paper);border:1px solid var(--soft);border-radius:4px}
+.why{color:var(--pen);font-size:.9375rem;margin-top:-.5rem}
+.cite{font-size:.75em;vertical-align:super;line-height:0}
+.diff ins{display:block;font-style:normal;color:var(--ok)}.diff del{display:block;background:none;color:var(--pen);text-decoration:line-through}
 footer{color:var(--soft);font-size:.9375rem;padding-block:1.25rem 3rem}
 </style>
 <header><a href="#">Kini</a><p>Articles that know when they stop being true</p><span id="net" role="status"></span></header>
@@ -55,8 +60,9 @@ footer{color:var(--soft);font-size:.9375rem;padding-block:1.25rem 3rem}
 <footer>Read straight from a public gno.land node, every 5 seconds. There is no server behind this page. <a id="source">Open on gno.land</a></footer>
 <script type="module">
 const NETS = {
-  main: { name: 'mainnet', v: 'v0', chain: 'gnoland-1', rpc: 'https://rpc.gno.land', web: 'https://gno.land' },
-  onyx: { name: 'Onyx testnet', v: 'v3', chain: 'onyx-1', rpc: 'https://rpc.onyx.testnets.gno.land', web: 'https://onyx.testnets.gno.land' },
+  // index and from: where to read old transactions, and the block before Kini was deployed
+  main: { name: 'mainnet', v: 'v0', chain: 'gnoland-1', rpc: 'https://rpc.gno.land', web: 'https://gno.land', index: 'https://indexer.gno.land/graphql/query', from: 0 },
+  onyx: { name: 'Onyx testnet', v: 'v3', chain: 'onyx-1', rpc: 'https://rpc.onyx.testnets.gno.land', web: 'https://onyx.testnets.gno.land', index: 'https://indexer.onyx.testnets.gno.land/graphql/query', from: 1892400 },
   local: { name: 'local chain', v: 'v0', chain: 'dev', rpc: 'http://127.0.0.1:26657', web: 'http://127.0.0.1:8888' },
 }
 const DEFAULT_NET = 'onyx' // switch to main once the realms are live there, also in lib/chain.js
@@ -95,20 +101,27 @@ function link(href, text) {
 
 // prose shows paragraphs, [links](url), **bold** and {{fact key}}, which is the
 // value of that fact now. Other Markdown stays as plain text; the gno.land page
-// renders it in full.
-function prose(body, live = []) {
+// renders it in full. A paragraph that cites [claim 2] is struck through while
+// claim 2 is not TRUE, with the reason under it.
+function prose(body, live = [], claims = []) {
   const facts = new Map(live.map(f => [f.fact, f]))
+  const status = new Map(claims.map(c => [c.n, c.status]))
   const value = key => facts.has(key)
     ? el('a', { className: 'live', href: `#f/${facts.get(key).factID}`, title: `Live value of ${key}` }, facts.get(key).value) : '(not reported yet)'
-  return body.split(/\n\s*\n/).map(text => {
-    const p = el('p', {})
+  return body.split(/\n\s*\n/).flatMap(text => {
+    const p = el('p', {}), broken = []
     let at = 0
-    for (const m of text.matchAll(/\[([^\]]+)\]\(([^)\s]+)\)|\*\*\{\{([^{}]+)\}\}\*\*|\{\{([^{}]+)\}\}|\*\*([^*]+)\*\*/g)) {
-      p.append(text.slice(at, m.index), m[1] ? link(m[2], m[1]) : m[5] ? el('strong', {}, m[5]) : m[3] ? el('strong', {}, value(m[3])) : value(m[4]))
+    for (const m of text.matchAll(/\[([^\]]+)\]\(([^)\s]+)\)|\*\*\{\{([^{}]+)\}\}\*\*|\{\{([^{}]+)\}\}|\*\*([^*]+)\*\*|\[claim (\d+)\]/g)) {
+      const n = Number(m[6])
+      if (m[6] && status.get(n) !== 'TRUE') broken.push(`claim ${n} is ${(status.get(n) ?? 'removed').toLowerCase()}`)
+      p.append(text.slice(at, m.index), m[6] ? el('a', { className: 'cite', href: `#c-${n}`, onclick: e => { e.preventDefault(); document.getElementById(`c-${n}`)?.scrollIntoView() } }, `claim ${n}`)
+        : m[1] ? link(m[2], m[1]) : m[5] ? el('strong', {}, m[5]) : m[3] ? el('strong', {}, value(m[3])) : value(m[4]))
       at = m.index + m[0].length
     }
     p.append(text.slice(at))
-    return p
+    if (!broken.length) return [p]
+    p.className = 'void'
+    return [p, el('p', { className: 'why' }, `This paragraph may no longer hold: ${broken.join(', ')}.`)]
   })
 }
 
@@ -122,9 +135,18 @@ function said(c) {
   return p
 }
 
+// again is a button that reads a fact again, for facts our own source realms
+// report. Anyone can do it; it costs the reader a little gas.
+function again(key) {
+  const m = /^gno\.land\/r\/nym-kiniapp001\/(sources|pools|govern)\/(v\d+):([\w-]+)$/.exec(key ?? '')
+  if (!m || m[2] !== net.v) return null
+  const said = el('span', { className: 'note', role: 'status' })
+  return el('p', { className: 'row' }, action('Read it again now', said, () => send(m[1], 'Report', m[3])), said)
+}
+
 function claimRow(c, before) {
   const [kind, label] = KIND[c.status] ?? KIND['NO DATA']
-  const row = (...about) => el('li', { className: kind + (before && before !== c.status ? ' fresh' : '') },
+  const row = (...about) => el('li', { id: `c-${c.n}`, className: kind + (before && before !== c.status ? ' fresh' : '') },
     el('p', { className: 'mark' }, label), el('div', {}, said(c), ...about))
   if (c.until) return row(el('p', { className: 'note' }, `Holds until ${new Date(c.until).toLocaleString(undefined, { dateStyle: 'long', timeStyle: 'short' })}.`))
   if (c.restsOn) return row(el('p', { className: 'note' }, 'A conclusion. It holds while all of these hold:'),
@@ -133,7 +155,7 @@ function claimRow(c, before) {
   const now = c.now === undefined ? 'Nothing has been reported yet.' : `Now ${c.now}, reported at block ${c.reported}.`
   return row(el('p', { className: 'note' }, `Holds while `,
     c.factID ? el('a', { href: `#f/${c.factID}` }, nameOf(c.fact)) : nameOf(c.fact), ` ${OPS[c.op] ?? c.op} ${c.wantFact ? `${nameOf(c.wantFact)} (${c.want || 'not reported'})` : c.op === 'within' ? range(c.want) : c.want}. ${now}`,
-    c.left ? ` Goes stale in ${c.left} blocks.` : ''), since(c))
+    c.left ? ` Goes stale in ${c.left} blocks.` : ''), since(c), again(c.fact))
 }
 
 function since(c) {
@@ -176,6 +198,18 @@ function action(label, said, call, done) {
     button.disabled = false
   }
   return button
+}
+
+const SANDBOX = () => `gno.land${at('sandbox')}:`
+
+// sandbox lets the reader change the number that some articles make claims about.
+function sandbox() {
+  const said = el('p', { className: 'note', role: 'status' })
+  const n = el('input', { type: 'number', min: 0, max: 1000, value: 11, ariaLabel: 'New number', style: 'width:6rem' })
+  return el('section', { className: 'panel' }, el('h2', {}, 'Change the number yourself'),
+    el('p', {}, 'Anyone can set the sandbox number from 0 to 1000. The claims above change in the same transaction, and so does every conclusion that rests on them.'),
+    el('p', { className: 'row' }, n, action('Set it', said, () => send('sandbox', 'Set', n.value))), said,
+    el('p', { className: 'note' }, 'Needs Adena and a little GNOT for gas. If somebody left it broken, fix it the same way.'))
 }
 
 function demo() {
@@ -239,10 +273,14 @@ function follow(a) {
 function share(a) {
   const q = new URLSearchParams(query ? { net: query, a: a.id } : { a: a.id })
   const here = `${location.origin}${location.pathname}${query ? `?net=${query}` : ''}#${a.id}`, check = `${location.origin}/api/check?${q}`
-  const badge = `${location.origin}/api/badge?${q}`
-  return el('details', { className: 'panel' }, el('summary', {}, 'Put a live badge on your page'),
+  const badge = `${location.origin}/api/badge?${q}`, card = `${location.origin}/api/card?${q}`
+  const post = `${location.origin}/s/${a.id}${query ? `?net=${query}` : ''}`
+  return el('details', { className: 'panel' }, el('summary', {}, 'Share it, or put it on your page'),
+    el('p', {}, 'To post on social media, use ', el('a', { href: post }, post), '. Its preview shows the status in colour.'),
     el('p', {}, el('img', { src: badge, alt: 'Live status of this article', height: 20 })),
     el('pre', {}, el('code', {}, `[![Kini](${badge})](${here})`)),
+    el('p', { className: 'note' }, 'Where a badge does not fit, such as a blog, embed a live card:'),
+    el('pre', {}, el('code', {}, `<iframe src="${card}" width="100%" height="220" style="border:0" title="Kini"></iframe>`)),
     el('p', { className: 'note' }, 'It shows the worst status among the claims. Add &c=1 for a single claim. ',
       el('a', { href: check }, 'The same as plain text'), ' for scripts, and as ', el('a', { href: `api/claimreview?${q}` }, 'ClaimReview'), ' for search engines. ',
       el('a', { href: 'https://github.com/PugarHuda/kini#fail-a-build-when-a-claim-breaks' }, 'A GitHub Action'), ' can fail your build when a claim breaks.'))
@@ -253,9 +291,10 @@ let shown = '', shownAt = null, last = {}, timer = 0
 // route turns the address into what to read, what to show, and where the same
 // page is on gno.land.
 function route() {
-  const [, kind, id] = /^#(?:(f|by)(?:\/|$))?([\w]*)$/.exec(location.hash) ?? []
+  const [, kind, id] = /^#(?:(f|by|h)(?:\/|$))?([\w]*)$/.exec(location.hash) ?? []
+  if (kind === 'h' && /^\d+$/.test(id)) return [() => history(Number(id)), changes, `:a/${id}`]
   if (kind === 'f') return /^\d+$/.test(id) ? [`json/f/${id}`, fact, `:f/${id}`] : ['json/f', facts, ':f']
-  if (kind === 'by' && id) return ['json', data => author(data, id), '']
+  if (kind === 'by' && id) return [() => detailed(read('json')), data => author(data, id), '']
   return /^\d+$/.test(id) ? [`json/${id}`, article, `:a/${id}`] : ['json', index, '']
 }
 
@@ -271,7 +310,7 @@ async function draw() {
   const hash = location.hash, [path, show, at] = route()
   document.getElementById('source').href = net.web + REALM + at
   try {
-    const data = await read(path)
+    const data = await (typeof path === 'function' ? path() : read(path))
     if (hash !== location.hash) return // moved on while loading
     const text = hash + JSON.stringify(path === 'json' ? [data.articles, data.picks] : data)
     if (text !== shown) {
@@ -285,7 +324,7 @@ async function draw() {
     if (shownAt !== hash) page.replaceChildren(el('h1', {}, 'Cannot read the chain'), el('p', {}, `${err.message}. This page tries again by itself.`))
   }
   clearTimeout(timer)
-  timer = setTimeout(draw, 5000)
+  timer = setTimeout(draw, typeof path === 'function' ? 30000 : 5000) // be gentle with the index
 }
 
 function index({ articles, picks = [] }) {
@@ -297,14 +336,93 @@ function index({ articles, picks = [] }) {
     el('p', { className: 'row' }, el('a', { href: '#new' }, 'Write an article'), el('a', { href: '#f' }, 'All facts')), demo()]
 }
 
+// detailed reads every listed article in full, for the blocks at which each
+// claim was written and last changed status.
+async function detailed(index) {
+  const data = await index
+  return { ...data, articles: await Promise.all(data.articles.map(a => read(`json/${a.id}`))) }
+}
+
+// record says how long claims lasted, from data rather than votes: how long the
+// broken ones held before they broke, and how long the true ones have held.
+function record(claims, now) {
+  const broke = claims.filter(c => c.status === 'NO LONGER TRUE' && c.since > c.added).map(c => c.since - c.added)
+  const holding = claims.filter(c => c.status === 'TRUE' && c.since).map(c => now - c.since)
+  const avg = xs => Math.round(xs.reduce((a, b) => a + b, 0) / xs.length).toLocaleString('en')
+  const out = []
+  if (holding.length) out.push(`${holding.length} true for ${avg(holding)} blocks on average so far`)
+  if (broke.length) out.push(`${broke.length} broke after ${avg(broke)} blocks on average`)
+  return out.join('; ') || 'nothing to measure yet'
+}
+
 // author shows how somebody's claims are doing. There is no score: an author
 // whose claims broke may simply have written about things that change.
-function author({ articles }, who) {
-  const theirs = articles.filter(a => a.author === who)
+function author({ articles, height }, who) {
+  const theirs = articles.filter(a => a.author === who), claims = theirs.flatMap(a => a.claims)
+  const sources = Map.groupBy(claims.filter(c => c.fact), c => c.fact.slice(0, c.fact.indexOf(':')).replace('gno.land', ''))
   document.title = 'Author · Kini'
   return [el('h1', {}, 'One author'), el('p', { className: 'meta' }, who),
-    el('p', {}, theirs.length ? `${theirs.length} of the newest articles. Of their claims: ${tally(theirs.flatMap(a => a.claims))}.` : 'None of the newest articles are by this author.'),
+    el('p', {}, theirs.length ? `${theirs.length} of the newest articles. Of their claims: ${tally(claims)}.` : 'None of the newest articles are by this author.'),
+    theirs.length ? el('p', {}, `Track record: ${record(claims, height)}.`) : null,
+    sources.size ? el('details', {}, el('summary', {}, 'By the realm that reports the fact'), el('ul', { className: 'note' },
+      ...[...sources].map(([src, cs]) => el('li', {}, link(src, src), `: ${record(cs, height)}.`)))) : null,
     el('ul', { className: 'list' }, ...theirs.map(a => el('li', {}, el('h2', {}, el('a', { href: `#${a.id}` }, a.title)), el('p', { className: 'meta' }, tally(a.claims)))))]
+}
+
+// history reads every change to an article from the transaction index: each
+// call that touched it, with the full text of every version.
+async function history(id) {
+  if (!net.index) throw new Error(`There is no transaction index for the ${net.name}`)
+  const query = `{ getTransactions(where: { success: { eq: true }, block_height: { gt: ${net.from} }, messages: { value: { MsgCall: { pkg_path: { eq: "gno.land${REALM}" } } } } })
+    { hash block_height messages { value { ... on MsgCall { func args } } } response { events { ... on GnoEvent { type pkg_path attrs { key value } } } } } }`
+  const res = await fetch(net.index, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ query }), signal: AbortSignal.timeout(20000) })
+  const out = await res.json()
+  if (!out.data?.getTransactions) throw new Error('The transaction index did not answer')
+  const entries = []
+  for (const tx of out.data.getTransactions) {
+    for (const e of tx.response?.events ?? []) {
+      const attr = Object.fromEntries((e.attrs ?? []).map(a => [a.key, a.value]))
+      if (e.pkg_path !== `gno.land${REALM}` || !/^Article(Published|Edited)$/.test(e.type) || attr.article !== String(id)) continue
+      const call = tx.messages.find(m => m.value?.func)?.value ?? {}
+      entries.push({ height: tx.block_height, revision: Number(attr.revision ?? 1), func: call.func ?? 'a script', args: call.args ?? [] })
+    }
+  }
+  return { id, entries }
+}
+
+// diff compares two texts by paragraph, keeping their order.
+function diff(a, b) {
+  const x = a.split(/\n\s*\n/), y = b.split(/\n\s*\n/)
+  const lcs = x.map(() => Array(y.length + 1).fill(0)).concat([Array(y.length + 1).fill(0)])
+  for (let i = x.length - 1; i >= 0; i--) for (let j = y.length - 1; j >= 0; j--) lcs[i][j] = x[i] === y[j] ? lcs[i + 1][j + 1] + 1 : Math.max(lcs[i + 1][j], lcs[i][j + 1])
+  const out = []
+  let i = 0, j = 0
+  while (i < x.length || j < y.length) {
+    if (i < x.length && j < y.length && x[i] === y[j]) { i++; j++ }
+    else if (j < y.length && (i >= x.length || lcs[i][j + 1] >= lcs[i + 1][j])) out.push(el('ins', {}, y[j++]))
+    else out.push(el('del', {}, x[i++]))
+  }
+  return out
+}
+
+const DID = {
+  Publish: a => `Published “${a[0]}”`, PublishWithClaim: a => `Published “${a[0]}” with the claim “${a[2]}”`, Edit: a => 'Changed the text',
+  AddClaim: a => `Added the claim “${a[1]}”`, AddDeadline: a => `Added the deadline “${a[1]}”`, AddConclusion: a => `Added the conclusion “${a[1]}”`,
+  RemoveClaim: a => `Removed claim ${a[1]}`,
+}
+
+function changes({ id, entries }) {
+  document.title = 'History · Kini'
+  let text = null
+  const rows = entries.map(e => {
+    const body = { Publish: e.args[1], PublishWithClaim: e.args[1], Edit: e.args[2] }[e.func]
+    const shown = body === undefined ? null : text === null ? el('pre', {}, body) : el('div', { className: 'diff note' }, ...diff(text, body))
+    if (body !== undefined) text = body
+    return el('li', {}, el('h2', {}, (DID[e.func] ?? (() => `Called ${e.func}`))(e.args)), el('p', { className: 'meta' }, `Revision ${e.revision}, block ${e.height}`), shown)
+  })
+  return [el('h1', {}, `History of article ${id}`),
+    el('p', {}, 'Every change, read from the transactions themselves. An author can change the text, but not without leaving it here. ', el('a', { href: `#${id}` }, 'Back to the article'), '.'),
+    rows.length ? el('ol', { className: 'list' }, ...rows.reverse()) : el('p', {}, 'Nothing found. The index may be behind the chain.')]
 }
 
 function facts(list) {
@@ -331,9 +449,10 @@ function article(a) {
   if (turned.length && following === a.id) new Notification(a.title, { body: turned.map(c => `${c.status}: ${c.text}`).join('\n') })
   last = { id: a.id, status: Object.fromEntries(a.claims.map(c => [c.n, c.status])) }
   document.title = `${a.title} · Kini`
-  return [el('h1', {}, a.title), ...prose(a.body, a.live),
+  return [el('h1', {}, a.title), ...prose(a.body, a.live, a.claims),
     el('ol', { className: 'claims' }, ...a.claims.map(c => claimRow(c, before[c.n]))),
-    el('p', { className: 'meta' }, `Revision ${a.revision}, by `, el('a', { href: `#by/${a.author}` }, a.author)),
+    a.claims.some(c => c.fact?.startsWith(SANDBOX())) ? sandbox() : null,
+    el('p', { className: 'meta' }, `Revision ${a.revision} (`, el('a', { href: `#h/${a.id}` }, 'history'), '), by ', el('a', { href: `#by/${a.author}` }, a.author)),
     el('p', { className: 'row' }, follow(a), el('a', { href: `api/feed?${new URLSearchParams(query ? { net: query, a: a.id } : { a: a.id })}` }, 'Feed'), link(`${at('notes')}:${a.id}`, 'Reader notes')),
     share(a)]
 }

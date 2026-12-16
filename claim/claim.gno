@@ -111,12 +111,13 @@ func Conclude(premises ...Status) Status {
 }
 
 // Not is the verdict on "that does not hold". Old or missing data proves
-// neither side, so it stays as it is.
+// neither side, so it stays as it is. Neither does a conclusion that lost its
+// support: Conclude never calls one false, so its opposite is not proven.
 func Not(s Status) Status {
 	switch s {
 	case True:
 		return False
-	case False, Unsupported:
+	case False:
 		return True
 	}
 	return s

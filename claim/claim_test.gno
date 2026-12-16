@@ -1,6 +1,9 @@
 package claim
 
-import "testing"
+import (
+	"strconv"
+	"testing"
+)
 
 func TestEvaluate(t *testing.T) {
 	tests := []struct {
@@ -89,9 +92,57 @@ func TestConclude(t *testing.T) {
 }
 
 func TestNot(t *testing.T) {
-	for in, want := range map[Status]Status{True: False, False: True, Unsupported: True, Stale: Stale, NoData: NoData} {
+	for in, want := range map[Status]Status{True: False, False: True, Unsupported: Unsupported, Stale: Stale, NoData: NoData} {
 		if got := Not(in); got != want {
 			t.Errorf("Not(%v) = %v, want %v", in, got, want)
+		}
+	}
+}
+
+// TestPropertiesHoldForManyNumbers checks the comparisons against float64 on
+// thousands of generated decimals, the way a fuzzer would, but repeatably.
+func TestPropertiesHoldForManyNumbers(t *testing.T) {
+	seed := uint64(20261216)
+	next := func(n uint64) uint64 { seed = seed*6364136223846793005 + 1442695040888963407; return (seed >> 33) % n }
+	number := func() string {
+		s := strconv.FormatUint(next(1000000), 10)
+		if next(2) == 0 {
+			s += "." + strconv.FormatUint(next(1000), 10)
+		}
+		if next(3) == 0 {
+			s = "-" + s
+		}
+		return s
+	}
+	for i := 0; i < 2000; i++ {
+		a, b := number(), number()
+		fa, _ := strconv.ParseFloat(a, 64)
+		fb, _ := strconv.ParseFloat(b, 64)
+		want := 0
+		if fa < fb {
+			want = -1
+		} else if fa > fb {
+			want = 1
+		}
+		got, ok := Compare(a, b)
+		back, _ := Compare(b, a)
+		if !ok || got != want || back != -want {
+			t.Fatalf("Compare(%s, %s) = %d, %v; reversed %d; want %d", a, b, got, ok, back, want)
+		}
+		least, most := Evaluate(a, AtLeast, b, 0, 0), Evaluate(a, AtMost, b, 0, 0)
+		if (least == True) != (want >= 0) || (most == True) != (want <= 0) {
+			t.Fatalf("%s against %s: at-least %v, at-most %v", a, b, least, most)
+		}
+		if (Evaluate(a, Is, b, 0, 0) == True) != (want == 0) {
+			t.Fatalf("%s is %s: wrong", a, b)
+		}
+		c := number()
+		in := Evaluate(c, Within, a+".."+b, 0, 0) == True
+		if lowHigh := Evaluate(c, AtLeast, a, 0, 0) == True && Evaluate(c, AtMost, b, 0, 0) == True; in != lowHigh {
+			t.Fatalf("%s within %s..%s = %v", c, a, b, in)
+		}
+		if Evaluate(a, AtLeast, b, 2, 1) != Stale {
+			t.Fatalf("old data was trusted")
 		}
 	}
 }

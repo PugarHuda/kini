@@ -432,7 +432,9 @@ A claim can also compare two facts, such as reserves and supply: use the key of 
 
 To keep a number in the text itself up to date, write its key between double braces: {{gno.land/r/name/realm:fact-name}}.
 
-A conclusion rests on other claims instead of a fact. When one of them breaks, every conclusion above it is marked too, in any article by any author.
+A conclusion rests on other claims instead of a fact. When one of them breaks, every conclusion above it is marked too, in any article by any author. A conclusion is never called false, so "this conclusion does not hold" is never proven either.
+
+To tie a paragraph to a claim, write [claim 2] in it. Kini's site strikes that paragraph out while claim 2 is not TRUE.
 
 ## Report a fact from your realm
 

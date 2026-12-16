@@ -30,7 +30,8 @@ func TestEveryTurnReports(cur realm, t *testing.T) {
 	ran := 0
 	for range turns {
 		now := turn(time.Now().Unix())
-		if !strings.HasPrefix(now, "pools ") && now != "govern code" { // the test chain has no GnoSwap and no GovDAO code
+		uassert.False(t, strings.HasPrefix(now, "pools "), now) // too heavy for the Lamplighter bot
+		if now != "govern code" {                               // the test chain has no GovDAO code
 			if err := refresh(cross(cur), job); err != nil {
 				t.Error(now, err)
 			}
@@ -40,5 +41,19 @@ func TestEveryTurnReports(cur realm, t *testing.T) {
 		}
 		testing.SkipHeights(every / 5) // 5 seconds each
 	}
-	uassert.Equal(t, 11, ran)
+	uassert.Equal(t, len(turns)-1, ran)
+}
+
+// Only the Kini wallet can stop the job and take back what is left,
+// and start it again.
+func TestOnlyTheDeployerStopsTheJob(cur realm, t *testing.T) {
+	testing.SetRealm(testing.NewUserRealm(testutils.TestAddress("alice")))
+	uassert.AbortsWithMessage(t, cur, "only the Kini wallet can do this", func() { Stop(cross(cur)) })
+	testing.SetRealm(testing.NewUserRealm(owner))
+	Stop(cross(cur))
+	uassert.False(t, registry.Exists(job))
+	uassert.True(t, strings.Contains(Render(""), "stopped"))
+	Start(cross(cur))
+	uassert.True(t, registry.Exists(job))
+	uassert.AbortsWithMessage(t, cur, "the job is running already", func() { Start(cross(cur)) })
 }

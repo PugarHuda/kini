@@ -9,6 +9,7 @@ set -euo pipefail
 : "${KEY:?}" "${CHAIN:?}" "${REMOTE:?}"
 gnokey=${GNOKEY:-gnokey}
 ns=gno.land/r/nym-kiniapp001
+payee=${PAYEE:-g15qvlxrwtsh86nwj5rwzdyyqlaxnkcewnujlzlx} # of the demo grant: the Kini wallet itself
 
 gas=30 # thousands of ugnot per call: the whole fee is charged, used or not
 call() { # realm function [args...]
@@ -17,14 +18,16 @@ call() { # realm function [args...]
   for a in "$@"; do args+=(-args "$a"); done
   # shellcheck disable=SC2086
   "$gnokey" maketx call -pkgpath "$ns/$realm/v0" -func "$func" "${args[@]}" \
-    -gas-fee "${gas}000ugnot" -gas-wanted "$((gas * 8 / 10))000000" -max-deposit 3000000ugnot \
+    -gas-fee "${gas}000ugnot" -gas-wanted "$((gas * 8 / 10))000000" -max-deposit 3000000ugnot ${SEND:+-send "$SEND"} \
     -chainid "$CHAIN" -remote "$REMOTE" ${GNOKEY_FLAGS:-} "$KEY"
 }
 publish() { call kini Publish "$@" | tee /dev/stderr | sed -n 's/^(\([0-9]*\) int)$/\1/p'; }
 
 fresh=150000 # blocks, several days: these numbers move slowly
+slow=400000  # for GnoSwap fees, which change rarely and are too heavy for the lamp
 
 call cafe SetPrice 25000
+call sandbox Set 7
 gas=100
 call sources Refresh
 call govern Refresh
@@ -78,6 +81,32 @@ call kini AddClaim "$names" "Anyone can register a name such as nym-alice123" "$
 call kini AddClaim "$names" "Only the holder of a name can deploy under it" "$ns/govern/v0:names-enforced" is yes $fresh
 call kini AddConclusion "$names" "You do not have to deploy under a raw g1 address" "!$names.1, $names.2"
 
+id=$(publish "Break this article yourself" \
+"This article is about one number, kept in the [sandbox realm](/r/nym-kiniapp001/sandbox/v0). Anyone can change it. Right now it is **{{$ns/sandbox/v0:number}}**, and it has been changed {{$ns/sandbox/v0:uses}} times.
+
+The number is 10 or less, so the sandbox is calm. [claim 1]
+
+Set it to 11 and come back. The first claim breaks, the conclusion that rests on it breaks too, and on Kini's site the paragraph above is struck out. Set it back to 7 and all of it holds again. Nobody edits this page.")
+call kini AddClaim "$id" "The number is 10 or less" "$ns/sandbox/v0:number" at-most 10 0
+call kini AddConclusion "$id" "The sandbox is calm" "$id.1"
+call kini Pick "$id" true
+
+id=$(publish "A grant that pays itself" \
+"Grants usually pay when somebody reviews a milestone. This one pays when the chain shows it. The [pledge realm](/r/nym-kiniapp001/pledge/v0) holds the money and sends it to the grantee once the claim below is TRUE. If that does not happen within 30 days, the money goes back.
+
+The milestone is small on purpose: the sandbox has to be used **50** times. It has been used {{$ns/sandbox/v0:uses}} times so far, so every reader who breaks the sandbox article brings it closer. The grantee here is the author's own address, so this is a demonstration, not a real grant.
+
+A real grant could wait for a realm to reach a number of users, or for the conclusion of an article to hold. Nobody has to judge the milestone, and nobody can hold the money back once it is reached.")
+call kini AddClaim "$id" "The sandbox has been used at least 50 times" "$ns/sandbox/v0:uses" at-least 50 0
+SEND=500000ugnot call pledge Lock "$payee" "$id" 1 720
+
+id=$(publish "Seberapa sibuk chain ini?" \
+"Saat ini {{$ns/sources/v0:validators}} validator menjaga chain ini, dan {{$ns/sources/v0:registered-names}} nama sudah terdaftar. Angka ini dibaca langsung dari chain setiap kali halaman ini dibuka.
+
+Klaim di bawah memeriksa tulisan ini terus-menerus. Kalau jumlah validator keluar dari rentang 10 sampai 100, statusnya berubah sendiri, dan paragraf ini dicoret di situs Kini, tanpa ada yang menyunting halaman ini. [claim 1]")
+call kini AddClaim "$id" "Ada 10 sampai 100 validator" "$ns/sources/v0:validators" within 10..100 $fresh
+call kini AddClaim "$id" "Lebih dari 100 nama sudah terdaftar" "$ns/sources/v0:registered-names" at-least 101 $fresh
+
 [ "$CHAIN" = dev ] && exit 0
 id=$(publish "Are the GnoSwap docs still right about fees?" \
 "The [fees page](https://docs.gnoswap.io/core-concepts/fees) of GnoSwap names its prices, and governance can change them at any time. These claims compare that page with what the [pool](/r/gnoswap/pool), [router](/r/gnoswap/router) and [staker](/r/gnoswap/staker) realms charge now.
@@ -85,10 +114,10 @@ id=$(publish "Are the GnoSwap docs still right about fees?" \
 The main pool holds {{$ns/pools/v0:gnot-in-gns-pool}} GNOT, and one GNOT buys {{$ns/pools/v0:gns-per-gnot}} GNS there. A single large swap can move that price, so do not build on it.
 
 The article also names the code it was written for. If GnoSwap replaces it, that line stops holding, and everything here needs a new look. This is not financial advice.")
-call kini AddClaim "$id" "Creating a pool costs 100 GNS" "$ns/pools/v0:creation-fee-gns" is 100 $fresh
-call kini AddClaim "$id" "GnoSwap keeps 1% of the swap fees you collect" "$ns/pools/v0:withdrawal-fee-bps" is 100 $fresh
-call kini AddClaim "$id" "A swap through the router costs 0.15% (15 basis points)" "$ns/pools/v0:router-fee-bps" is 15 $fresh
-call kini AddClaim "$id" "GnoSwap keeps 1% of your staking rewards" "$ns/pools/v0:unstaking-fee-bps" is 100 $fresh
-call kini AddClaim "$id" "The pools run the code this article describes, pool/v1" "$ns/pools/v0:pool-code" is gno.land/r/gnoswap/pool/v1 $fresh
+call kini AddClaim "$id" "Creating a pool costs 100 GNS" "$ns/pools/v0:creation-fee-gns" is 100 $slow
+call kini AddClaim "$id" "GnoSwap keeps 1% of the swap fees you collect" "$ns/pools/v0:withdrawal-fee-bps" is 100 $slow
+call kini AddClaim "$id" "A swap through the router costs 0.15% (15 basis points)" "$ns/pools/v0:router-fee-bps" is 15 $slow
+call kini AddClaim "$id" "GnoSwap keeps 1% of your staking rewards" "$ns/pools/v0:unstaking-fee-bps" is 100 $slow
+call kini AddClaim "$id" "The pools run the code this article describes, pool/v1" "$ns/pools/v0:pool-code" is gno.land/r/gnoswap/pool/v1 $slow
 call kini AddConclusion "$id" "The fees page is up to date" "$id.1, $id.2, $id.3, $id.4, $id.5"
 call kini Pick "$id" true

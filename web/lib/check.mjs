@@ -1,6 +1,8 @@
 // node web/lib/check.mjs: everything in api/, without a network.
 import assert from 'node:assert/strict'
 import { svg, verdict } from '../api/badge.js'
+import { card } from '../api/card.js'
+import { sharePage } from '../api/share.js'
 import { report } from '../api/check.js'
 import { reviews } from '../api/claimreview.js'
 import { atom, changesOf } from '../api/feed.js'
@@ -38,4 +40,15 @@ assert.equal((await ask('tools/call', { name: 'constructor' })).error.code, -326
 assert.equal((await ask('nope')).error.code, -32601)
 assert.equal((await answer([])).error.code, -32600)
 assert.equal(await ask('notifications/initialized', {}, { id: undefined }), null)
+
+// The card and the share page escape whatever the chain says.
+const evil = { title: '<img src=x onerror=alert(1)>', claims: [{ n: 1, status: 'NO LONGER TRUE', text: '"><script>x</script>', now: '<b>' }] }
+for (const page of [card(evil, 0, 'https://kini-live.vercel.app/#1'), sharePage(evil, 'https://kini-live.vercel.app', 'https://kini-live.vercel.app/#1')]) {
+  assert.ok(!/<script|<img|<b>/.test(page), page)
+}
+assert.ok(card(evil, 0, 'x').includes('#c8102e'))
+assert.ok(card(null, 0, 'x').includes('No such article'))
+assert.ok(sharePage(evil, 'https://o', 'https://o/#1').includes('https://o/og/false.png'))
+assert.ok(sharePage({ title: 't', claims: [{ n: 1, status: 'TRUE', text: 'a' }] }, 'https://o', 'h').includes('/og/true.png'))
+assert.ok(sharePage(null, 'https://o', 'h').includes('/og/none.png'))
 console.log('ok')

@@ -236,6 +236,26 @@ func TestRemovedPremiseNoLongerSupports(cur realm, t *testing.T) {
 	uassert.Equal(t, "", Status(id, c))
 }
 
+// Removing a claim deep in a chain must not make anything TRUE. A conclusion is
+// never proven false, so "that conclusion does not hold" is never proven either.
+func TestRemovingAClaimMakesNothingTrue(cur realm, t *testing.T) {
+	testing.SetRealm(testing.NewCodeRealm(shop))
+	Record(cross(cur), "r2", "1")
+	testing.SetRealm(testing.NewUserRealm(bob))
+	base := Publish(cross(cur), "Base", "Some text.")
+	n := AddClaim(cross(cur), base, "one", shop+":r2", "is", "1", 0)
+	testing.SetRealm(testing.NewUserRealm(alice))
+	id := Publish(cross(cur), "Above", "Some text.")
+	so := AddConclusion(cross(cur), id, "so", itoa(base)+"."+itoa(n))
+	not := AddConclusion(cross(cur), id, "so does not hold", "!"+itoa(id)+"."+itoa(so))
+	uassert.Equal(t, "UNSUPPORTED", Status(id, not))
+
+	testing.SetRealm(testing.NewUserRealm(bob))
+	RemoveClaim(cross(cur), base, n)
+	uassert.Equal(t, "UNSUPPORTED", Status(id, so))
+	uassert.Equal(t, "UNSUPPORTED", Status(id, not))
+}
+
 func TestAddConclusionRefusesBadInput(cur realm, t *testing.T) {
 	testing.SetRealm(testing.NewUserRealm(alice))
 	id := Publish(cross(cur), "Bad", "Some text.")

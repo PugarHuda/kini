@@ -3,8 +3,9 @@
 // happen in time, they go back.
 //
 // The claim decides, so read it first: who reports the fact behind it, and who
-// wrote it. Its author can remove it, and then only a refund is left. Pledges
-// are capped because this code is not audited.
+// wrote it. Its author can remove it, and then only a refund is left. If it is
+// a conclusion, so can the author of anything it rests on. Pledges are capped
+// because this code is not audited.
 package pledge
 
 import (
@@ -80,6 +81,7 @@ func lock(cur realm, sent chain.Coins, to address, article, claim, hours int) in
 // Release pays the payee. Anyone may call it while the claim is TRUE and the
 // time is not up.
 func Release(cur realm, id int) {
+	noCoins(cur.Previous().IsUser())
 	p := must(id)
 	if !time.Now().Before(p.until) {
 		panic("the time is up")
@@ -90,11 +92,21 @@ func Release(cur realm, id int) {
 
 // Refund returns the coins once the time is up. Anyone may call it.
 func Refund(cur realm, id int) {
+	noCoins(cur.Previous().IsUser())
 	p := must(id)
 	if time.Now().Before(p.until) {
 		panic("the time is not up")
 	}
 	p.close(cur, refunded, p.from)
+}
+
+// noCoins refuses coins sent to a call that takes none, because nothing could
+// ever pay them back. Calls from other realms are not checked: the coins sent
+// with the transaction may be meant for somebody else.
+func noCoins(fromUser bool) {
+	if fromUser && len(unsafe.OriginSend()) > 0 {
+		panic("this call takes no coins")
+	}
 }
 
 // close changes the state before it pays, so nothing is paid twice.

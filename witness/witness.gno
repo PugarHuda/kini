@@ -4,11 +4,14 @@
 // oracles such as UMA and from the drawn juries of Kleros.
 //
 // The author chooses who decides a challenge: a named judge, or three jurors
-// drawn from a pool that anyone can join with a stake. Check which one it is.
-// A judge can be a friend of the author. A jury can be bought: one person can
-// join with many wallets, and can wait for a block whose draw suits them. That
-// is why the author has to ask for a jury, bonds are capped, and large sums do
-// not belong here. This code is not audited.
+// drawn from a pool that anyone with a registered name can join with a stake.
+// Check which one it is. A judge can be a friend of the author. A jury can be
+// bought: names are cheap, so one person can join many times, and can wait for
+// a block whose draw suits them. Someone with enough GNOT could even fill the
+// whole pool. That is why the author has to ask for a jury, bonds are capped,
+// and large sums do not belong here. GovDAO members would make better jurors,
+// but GovDAO does not let other realms read its member list. This code is not
+// audited.
 package witness
 
 import (
@@ -25,6 +28,7 @@ import (
 	"gno.land/p/nt/markdown/sanitize/v0"
 	"gno.land/p/nt/seqid/v0"
 	"gno.land/r/nym-kiniapp001/kini/v0"
+	"gno.land/r/sys/users"
 )
 
 const (
@@ -34,7 +38,7 @@ const (
 	Stake   int64 = 1000000 // of a juror
 
 	jurySize = 3
-	maxPool  = 200
+	maxPool  = 500
 
 	maxText   = 120
 	maxHours  = 168
@@ -67,6 +71,18 @@ var (
 	cases      avl.Tree  // juror -> number of open cases
 )
 
+// hasName is a variable so that the tests need not register names.
+var hasName = func(a address) bool { return users.ResolveAddress(a) != nil }
+
+// noCoins refuses coins sent to a call that takes none, because nothing could
+// ever pay them back. Calls from other realms are not checked: the coins sent
+// with the transaction may be meant for somebody else.
+func noCoins(fromUser bool) {
+	if fromUser && len(unsafe.OriginSend()) > 0 {
+		panic("this call takes no coins")
+	}
+}
+
 // Join puts the caller in the jury pool. Send the stake with the call.
 func Join(cur realm) {
 	runtime.AssertOriginCall()
@@ -75,6 +91,9 @@ func Join(cur realm) {
 
 func join(cur realm, sent chain.Coins) {
 	juror := cur.Previous().Address()
+	if !hasName(juror) {
+		panic("register a name at gno.land/r/sys/namereg/v0 before you join")
+	}
 	if amount(sent) != Stake {
 		panic("send a stake of " + i64toa(Stake) + " ugnot")
 	}
@@ -89,6 +108,7 @@ func join(cur realm, sent chain.Coins) {
 
 // Leave takes the caller out of the jury pool and returns the stake.
 func Leave(cur realm) {
+	noCoins(cur.Previous().IsUser())
 	juror := cur.Previous().Address()
 	if n, _ := cases.Get(juror.String()).(int); n > 0 {
 		panic("decide your open cases first")
@@ -209,9 +229,13 @@ func challenge(cur realm, sent chain.Coins, id int) {
 // Judge decides a challenged statement. With a jury, two equal votes decide, and
 // those two share a fifth of the losing bond. The winner gets the rest.
 func Judge(cur realm, id int, upheld bool) {
+	noCoins(cur.Previous().IsUser())
 	s, caller := must(id), cur.Previous().Address()
 	if s.state != challenged {
 		panic("there is nothing to decide")
+	}
+	if !time.Now().Before(s.deadline) {
+		panic("the time to decide is over")
 	}
 	majority := []address{}
 	if s.judge != "" {
@@ -258,6 +282,7 @@ func Judge(cur realm, id int, upheld bool) {
 // Settle closes a statement whose time is up. Anyone may call it. Without a
 // challenge the statement is accepted; without a decision both bonds go back.
 func Settle(cur realm, id int) {
+	noCoins(cur.Previous().IsUser())
 	s := must(id)
 	if (s.state != open && s.state != challenged) || time.Now().Before(s.deadline) {
 		panic("the challenge period is not over")
@@ -275,8 +300,10 @@ func Settle(cur realm, id int) {
 }
 
 // Retract takes back a statement. If it was already accepted, its fact becomes
-// "retracted", and every claim that relied on it changes at once.
+// "retracted", and every claim that relied on it changes at once. A decision
+// after a challenge is final, so such a statement cannot be retracted.
 func Retract(cur realm, id int) {
+	noCoins(cur.Previous().IsUser())
 	s := must(id)
 	if cur.Previous().Address() != s.author {
 		panic("only the author can retract")
@@ -286,6 +313,9 @@ func Retract(cur realm, id int) {
 		s.set(retracted)
 		pay(cur, s.author, s.bond)
 	case accepted:
+		if s.challenger != "" {
+			panic("a challenged statement cannot be retracted")
+		}
 		s.set(retracted)
 		record(cur, s, retracted)
 	default:

@@ -39,6 +39,10 @@ func TestPaysWhenTheClaimBecomesTrue(cur realm, t *testing.T) {
 	testing.SetOriginCaller(alice)
 	sendAlong(Min)
 	id := Lock(cross(cur), bob, article, claim, 1)
+	// Coins sent to a call that takes none would be stuck here for good.
+	uassert.AbortsWithMessage(t, cur, "this call takes no coins", func() { Release(cross(cur), id) })
+	uassert.AbortsWithMessage(t, cur, "this call takes no coins", func() { Refund(cross(cur), id) })
+	testing.SetOriginSend(nil)
 	uassert.AbortsWithMessage(t, cur, "claim "+ref(article, claim)+" does not hold: NO LONGER TRUE", func() { Release(cross(cur), id) })
 	uassert.AbortsWithMessage(t, cur, "the time is not up", func() { Refund(cross(cur), id) })
 	if !strings.Contains(Render(""), "locked") {
@@ -65,6 +69,7 @@ func TestGoesBackWhenTheTimeIsUp(cur realm, t *testing.T) {
 	before := balance(alice)
 	sendAlong(Max)
 	id := Lock(cross(cur), bob, article, claim, 1)
+	testing.SetOriginSend(nil)
 	testing.SkipHeights(720)
 	uassert.AbortsWithMessage(t, cur, "the time is up", func() { Release(cross(cur), id) })
 	Refund(cross(cur), id)
