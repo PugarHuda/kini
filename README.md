@@ -12,13 +12,13 @@ Kini ("now" in Indonesian) ties the claims in an article to data that gno.land r
 
 Live on the Onyx testnet since 16 December 2026. The mainnet link starts working after the mainnet deployment.
 
-On the testnet, `v0` to `v3` are earlier versions and `v4` is this code, byte for byte except for the paths. Mainnet will use `v0` for this code.
+On the testnet, `v0` to `v4` are earlier versions and `v5` is this code, byte for byte except for the paths. Mainnet will use `v0` for this code.
 
 | | Link |
 |---|---|
 | Live reader | https://kini-live.vercel.app |
-| App (testnet) | https://onyx.testnets.gno.land/r/nym-kiniapp001/kini/v4 |
-| Demo shop | https://onyx.testnets.gno.land/r/nym-kiniapp001/cafe/v4 |
+| App (testnet) | https://onyx.testnets.gno.land/r/nym-kiniapp001/kini/v5 |
+| Demo shop | https://onyx.testnets.gno.land/r/nym-kiniapp001/cafe/v5 |
 | Break an article yourself | https://kini-live.vercel.app/#8 |
 | What holds right now, claim by claim | https://kini-live.vercel.app/#status |
 | Check your own text against the chain | https://kini-live.vercel.app/#check |
@@ -30,7 +30,7 @@ On the testnet, `v0` to `v3` are earlier versions and `v4` is this code, byte fo
 
 **With a wallet, in thirty seconds:** open [article 8](https://kini-live.vercel.app/#8), set the sandbox number to 11, and watch its claim break, its conclusion fall and its paragraph get struck out. Set it back to 7.
 
-**Also with a wallet:** open the demo shop, choose "Raise it to 30000", and reload the article about coffee. Then try to order in the [office](https://onyx.testnets.gno.land/r/nym-kiniapp001/office/v4): it refuses, because its own document is no longer true. The live reader has buttons for both.
+**Also with a wallet:** open the demo shop, choose "Raise it to 30000", and reload the article about coffee. Then try to order in the [office](https://onyx.testnets.gno.land/r/nym-kiniapp001/office/v5): it refuses, because its own document is no longer true. The live reader has buttons for both.
 
 ## How it works
 

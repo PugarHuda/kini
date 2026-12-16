@@ -11,7 +11,9 @@ set -euo pipefail
 gnokey=${GNOKEY:-gnokey}
 ns=gno.land/r/nym-kiniapp001
 payee=${PAYEE:-g15qvlxrwtsh86nwj5rwzdyyqlaxnkcewnujlzlx} # of the demo grant: the Kini wallet itself
-sender=${SENDER:-$payee}
+# shellcheck disable=SC2086
+sender=$("$gnokey" list ${GNOKEY_FLAGS:-} | sed -n "s/^[0-9]*\\. $KEY (.*addr: \\(g1[a-z0-9]*\\).*/\\1/p")
+[ -n "$sender" ] || { echo "there is no key named $KEY"; exit 1; }
 state=${STATE:-seed-$CHAIN.state}
 touch "$state"
 echo 0 > "$state.at" # calls so far in this run, in a file because $(...) is a subshell
@@ -26,6 +28,17 @@ sent() { # transactions of the account so far
   done
   echo "the node does not answer" >&2
   return 1
+}
+
+# mine finds the article of this account with a title, if there is exactly one that
+# the state does not have yet.
+mine() { # title state
+  local id new=()
+  for id in $(show "$ns/kini/v0:json" | sed 's/{"id":/\n/g' | grep -F ",\"title\":\"$1\",\"author\":\"$sender\"" | sed 's/^\([0-9]*\).*/\1/'); do
+    grep -q " $id$" "$2" || new+=("$id")
+  done
+  [ "${#new[@]}" = 1 ] && echo "${new[0]}"
+  return 0
 }
 
 gas=30 # thousands of ugnot per call: the whole fee is charged, used or not
@@ -59,10 +72,14 @@ call() { # realm function [args...]; prints what the function returned
     for _ in $(seq 1 12); do
       sleep 5
       if [ "$(sent)" -gt "$before" ]; then
-        # what it returned is lost, so look up the number of the newest article
+        # what it returned is lost, so find it, and stop rather than guess
         out=""
-        [ "$func" = Publish ] && out=$(show "$ns/kini/v0:json" | grep -o '"articles":\[{"id":[0-9]*' | grep -o '[0-9]*$')
-        [ "$func" = Define ] && out=$(show "$ns/derive/v0:" | sed -n 's/^### \([0-9]*\)\. .*/\1/p' | head -1)
+        [ "$func" = Publish ] && out=$(mine "$1" "$state")
+        case "$func/$out" in
+          Publish/ | Define/)
+            echo "$realm.$func went through, but not which number it got. Look it up, then: echo '$at <number>' >> $state" >&2
+            return 1 ;;
+        esac
         echo "$at $out" >> "$state"
         echo "$out"
         return

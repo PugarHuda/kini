@@ -2,7 +2,7 @@
 // facts come in, and the matching happens in the tab.
 const NETS = {
   main: { v: 'v0', rpc: 'https://rpc.gno.land', site: 'https://kini-live.vercel.app/?net=main' },
-  onyx: { v: 'v4', rpc: 'https://rpc.onyx.testnets.gno.land', site: 'https://kini-live.vercel.app/?net=onyx' },
+  onyx: { v: 'v5', rpc: 'https://rpc.onyx.testnets.gno.land', site: 'https://kini-live.vercel.app/?net=onyx' },
 }
 
 const TRUSTED = ['sources', 'govern', 'pools', 'cafe', 'sandbox'] // our own realms: anybody can report facts with their names
