@@ -10,13 +10,14 @@ set -euo pipefail
 gnokey=${GNOKEY:-gnokey}
 ns=gno.land/r/nym-kiniapp001
 
+gas=30 # thousands of ugnot per call: the whole fee is charged, used or not
 call() { # realm function [args...]
   local realm=$1 func=$2 args=() a
   shift 2
   for a in "$@"; do args+=(-args "$a"); done
   # shellcheck disable=SC2086
   "$gnokey" maketx call -pkgpath "$ns/$realm/v0" -func "$func" "${args[@]}" \
-    -gas-fee 80000ugnot -gas-wanted 80000000 -max-deposit 3000000ugnot \
+    -gas-fee "${gas}000ugnot" -gas-wanted "$((gas * 8 / 10))000000" -max-deposit 3000000ugnot \
     -chainid "$CHAIN" -remote "$REMOTE" ${GNOKEY_FLAGS:-} "$KEY"
 }
 publish() { call kini Publish "$@" | tee /dev/stderr | sed -n 's/^(\([0-9]*\) int)$/\1/p'; }
@@ -24,9 +25,11 @@ publish() { call kini Publish "$@" | tee /dev/stderr | sed -n 's/^(\([0-9]*\) in
 fresh=150000 # blocks, several days: these numbers move slowly
 
 call cafe SetPrice 25000
+gas=100
 call sources Refresh
 call govern Refresh
 [ "$CHAIN" = dev ] || call pools Refresh # a local chain has no GnoSwap
+gas=30
 
 id=$(publish "What a coffee costs at Cafe Kini" \
 "Cafe Kini is a small realm with one product. A coffee costs **{{$ns/cafe/v0:coffee-price}}** right now. That number is read from the shop each time you open this page. The claims below say what the author expected when they wrote it.
@@ -44,7 +47,7 @@ id=$(publish "How busy is this chain?" \
 The [sources realm](/r/nym-kiniapp001/sources/v0) reads these numbers on chain. Anyone can refresh them, and no server is involved. A report older than 150,000 blocks, several days, is marked stale instead of being trusted.")
 call kini AddClaim "$id" "Between 10 and 100 validators secure the chain" "$ns/sources/v0:validators" within 10..100 $fresh
 call kini AddClaim "$id" "More than 100 names are registered" "$ns/sources/v0:registered-names" at-least 101 $fresh
-call kini AddClaim "$id" "At least one million GNOT is wrapped" "$ns/sources/v0:wrapped-gnot" at-least 1000000 $fresh
+call kini AddClaim "$id" "At least 1000 GNOT is wrapped" "$ns/sources/v0:wrapped-gnot" at-least 1000 $fresh
 
 id=$(publish "Can you run a script with gnokey here?" \
 "The docs teach [maketx run](https://docs.gno.land/resources/gnokey), which sends a short Gno program instead of a single call. They add that a chain can limit it to a list of addresses, and that you should check the list first. This page checks it for you.

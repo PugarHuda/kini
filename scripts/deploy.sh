@@ -22,11 +22,13 @@ for pkg in p/claim r/kini r/cafe r/office r/sources r/pools r/govern r/lamp r/pl
   if live "$path"; then echo "$path is already live"; continue; fi
   mkdir "$tmp/$name"
   find "$name" -maxdepth 1 -type f ! -name '*_test.gno' -exec cp {} "$tmp/$name/" \;
+  gas=40 # thousands of ugnot: the whole fee is charged, used or not
+  [ "$name" = kini ] && gas=100
   sim=test
   [ "$mode" = simulate ] && sim=only
   # shellcheck disable=SC2086
   "$gnokey" maketx addpkg -pkgpath "$path" -pkgdir "$tmp/$name" \
-    -gas-fee 150000ugnot -gas-wanted 100000000 -max-deposit 10000000ugnot \
+    -gas-fee "${gas}000ugnot" -gas-wanted "$((gas * 8 / 10))000000" -max-deposit 10000000ugnot \
     -simulate "$sim" -chainid "$CHAIN" -remote "$REMOTE" ${GNOKEY_FLAGS:-} "$KEY"
   [ "$mode" = simulate ] && continue
   echo "waiting for $path to be enabled"
