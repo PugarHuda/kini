@@ -19,8 +19,9 @@ const DULL = new Set('a an the of in to is are be on at for and or with that thi
 const nameOf = key => key.slice(key.indexOf(':') + 1)
 const wordsOf = text => (text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).filter(w => !DULL.has(w))
 
+// The patterns are bounded, so that no text can make them slow.
 export function sentences(text) {
-  return text.replace(/```[\s\S]*?```/g, ' ').replace(/`([^`]*)`/g, '$1').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+  return text.replace(/```[\s\S]*?```/g, ' ').replace(/`([^`\n]{0,300})`/g, '$1').replace(/\[([^[\]\n]{0,300})\]\([^()\s]{0,500}\)/g, '$1')
     .split(/(?<=[.!?])\s+(?=[\p{Lu}\p{N}"“])|\n+/u).map(s => s.replace(/^[\s#>*\-|]+/, '').trim()).filter(s => s.length > 8 && s.length <= 600)
 }
 

@@ -174,7 +174,7 @@ npx github:PugarHuda/kini verify proof.json      # check them offline
 
 `lint` matches words and numbers without an AI model. It misses things and can be wrong, so a person decides. `check` and `lint` also work with [pre-commit](https://pre-commit.com).
 
-To be told when a claim breaks, copy [`watch.yml`](.github/workflows/watch.yml) and set the secret `KINI_WEBHOOK` to a Slack or Discord webhook, or to a topic on ntfy.sh. It also warns before the facts stop being refreshed.
+To be told when a claim breaks, copy [`watch.yml`](.github/workflows/watch.yml) and set the secret `KINI_WEBHOOK` to a Slack or Discord webhook. It also warns before the facts stop being refreshed.
 
 `verify` works out the hash of the block from the transaction upwards. It proves that a text was published in that block if you trust the block hash, which you can compare with any explorer. It does not prove a status, because the chain does not sign the pages of a realm.
 

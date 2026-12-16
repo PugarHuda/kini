@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { prove, root, verify } from './proof.mjs'
-import { badges, check, lint, watch } from './kini.mjs'
+import { badges, check, lint, message, watch } from './kini.mjs'
 
 const md = 'x https://kini-live.vercel.app/api/badge?a=7 y https://kini-live.vercel.app/api/badge?a=6&amp;c=2&amp;net=main https://kini-live.vercel.app/api/badge?a=x'
 assert.deepEqual(badges(md), [{ article: 7, claim: 0, net: null }, { article: 6, claim: 2, net: 'main' }])
@@ -28,6 +28,9 @@ assert.deepEqual(second.changed, ['T: "c" went from TRUE to NO LONGER TRUE (now 
 assert.equal((await watch(second, undefined, chain('TRUE', 50, 40000))).trouble.length, 2)
 assert.match((await watch(null, undefined, chain('TRUE', 0, 1e6, false))).trouble[0], /stopped/)
 assert.deepEqual((await watch(first, undefined, chain('NO LONGER TRUE', 0, 1e6), [2])).changed, [])
+
+const post = message(['<https://evil|click> [click](https://evil) @everyone'])
+assert.ok(!post.text.includes('<') && !/(^|[^\\])[[@]/.test(post.content))
 
 // A real transaction of the testnet, and what happens when somebody changes it.
 const [sample] = JSON.parse(readFileSync(new URL('proof-sample.json', import.meta.url)))

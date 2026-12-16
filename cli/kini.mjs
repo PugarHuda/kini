@@ -86,6 +86,15 @@ async function proofs(article, net) {
 // readable shows the text inside a transaction, which is stored as plain UTF-8.
 export const readable = tx => clean((Buffer.from(tx, 'base64').toString('utf8').match(/[^\u0000-\u001f\ufffd]{4,}/g) ?? []).join(' ')).slice(0, 300)
 
+// message is the same news for Slack, which reads text, and Discord, which reads
+// content. Claims are written by strangers: neither may turn them into links or
+// mentions.
+export function message(news) {
+  const plain = news.join('\n').slice(0, 1800)
+  return { text: plain.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'), mrkdwn: false, unfurl_links: false,
+    content: plain.replace(/[\\`*_~|[\]()<>#@:]/g, '\\$&').slice(0, 2000), allowed_mentions: { parse: [] }, flags: 4 }
+}
+
 async function main([command, ...rest]) {
   const option = name => { const i = rest.indexOf(`--${name}`); return i < 0 ? undefined : rest.splice(i, 2)[1] }
   const net = option('net'), stateFile = option('state'), hook = process.env.KINI_WEBHOOK
@@ -97,8 +106,7 @@ async function main([command, ...rest]) {
     for (const l of now.changed) console.log(`CHANGED ${l}`)
     for (const l of now.trouble) console.log(`TROUBLE ${l}`)
     const news = [...now.changed, ...now.trouble.filter(l => !state?.trouble?.includes(l))]
-    // text is what Slack reads, content is for Discord, and ntfy shows the body as it is
-    if (hook && news.length) await fetch(hook, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: news.join('\n'), content: news.join('\n').slice(0, 1900), allowed_mentions: { parse: [] } }) })
+    if (hook && news.length) await fetch(hook, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(message(news)) })
     if (stateFile) writeFileSync(stateFile, JSON.stringify(now))
     return now.trouble.length ? 1 : 0
   }
@@ -112,7 +120,7 @@ async function main([command, ...rest]) {
   if (command === 'check' && files.length) return say(await check(files, net))
   if (command === 'verify' && files.length) return say(files.flatMap(([name, text]) => JSON.parse(text).map(p => {
     const wrong = verify(p)
-    return { bad: !!wrong, line: wrong ? `${name}: block ${p.header?.height}: ${wrong}` : `${name}: in block ${p.header.height} of ${clean(p.header.chain_id)} at ${clean(p.header.time)}, hash ${p.blockHash}\n  ${readable(p.tx)}` }
+    return { bad: !!wrong, line: wrong ? `${name}: block ${clean(p.header?.height)}: ${wrong}` : `${name}: in block ${clean(p.header.height)} of ${clean(p.header.chain_id)} at ${clean(p.header.time)}, hash ${clean(p.blockHash)}\n  ${readable(p.tx)}` }
   })).concat({ line: 'Compare the block hashes with a source you trust, such as another node or an explorer.' }))
   if (command === 'lint' && files.length) return say(lint(files, await read(netNamed(net), 'json/f')))
   console.log('Usage: kini check <files> | kini lint <files> | kini watch [--state file] [article numbers] | kini prove <article> | kini verify <files>\n       --net main or onyx chooses the chain')

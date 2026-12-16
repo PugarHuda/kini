@@ -78,6 +78,9 @@ assert.deepEqual(found('Creating a pool costs 100 GNS as a fee.'), [['creation-f
 assert.deepEqual(found('We had 42 pancakes for breakfast.'), [null])
 assert.deepEqual(found('A quiet sentence about the weather.'), [])
 assert.deepEqual(sentences('# Title here\n\nOne is here. Two is here.\n```\ncode 5\n```'), ['Title here', 'One is here.', 'Two is here.'])
+const start = performance.now()
+for (const evil of ['[', '[a](', '`', '```', '1,111', '!\n']) sentences(evil.repeat(50000 / evil.length))
+assert.ok(performance.now() - start < 2000, 'a hostile text takes too long')
 assert.ok(holds('1.50', 'is', '1.5') && !holds('', 'is', '0') && holds('yes', 'is', 'yes'))
 const pages = { json: { articles: [3], more: true }, 'json?page=2': { articles: [2], more: true }, 'json?page=3': { articles: [1], more: false } }
 assert.deepEqual((await readIndex(null, async (_, path) => structuredClone(pages[path]))).articles, [3, 2, 1])

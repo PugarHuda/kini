@@ -1,7 +1,7 @@
 name: watch
 # Looks every half hour for claims that changed and for signs that the facts will
 # stop being refreshed. To be told, set the secret KINI_WEBHOOK to a Slack or
-# Discord webhook, or to a topic address on ntfy.sh. Copy this file to watch
+# Discord webhook. Copy this file to watch
 # articles in your own repository, with their numbers after "watch".
 on:
   schedule:
