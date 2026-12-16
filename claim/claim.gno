@@ -10,11 +10,11 @@ import "strings"
 type Status int
 
 const (
-	NoData Status = iota // nothing recorded, or a number was needed and there is none
-	Stale                // the value is older than the claim allows
-	True                 // the value is fresh and matches
-	False                // the value is fresh and does not match
-	Unsupported          // a conclusion, and something it rests on no longer holds
+	NoData      Status = iota // nothing recorded, or a number was needed and there is none
+	Stale                     // the value is older than the claim allows
+	True                      // the value is fresh and matches
+	False                     // the value is fresh and does not match
+	Unsupported               // a conclusion, and something it rests on no longer holds
 )
 
 // Operators a claim can use.
@@ -23,6 +23,7 @@ const (
 	IsNot   = "is-not"
 	AtLeast = "at-least"
 	AtMost  = "at-most"
+	Within  = "within" // want is a range such as "98..102", ends included
 )
 
 func (s Status) String() string {
@@ -41,7 +42,14 @@ func (s Status) String() string {
 
 // ValidOp reports whether op is one of the operators above.
 func ValidOp(op string) bool {
-	return op == Is || op == IsNot || op == AtLeast || op == AtMost
+	return op == Is || op == IsNot || op == AtLeast || op == AtMost || op == Within
+}
+
+// Range splits a range such as "98..102" into its two ends.
+func Range(s string) (low, high string, ok bool) {
+	low, high, _ = strings.Cut(s, "..")
+	cmp, numeric := Compare(low, high)
+	return low, high, numeric && cmp <= 0
 }
 
 // Evaluate compares value with want. age is how many blocks ago value was
@@ -50,6 +58,16 @@ func ValidOp(op string) bool {
 func Evaluate(value, op, want string, age, maxAge int64) Status {
 	if maxAge > 0 && age > maxAge {
 		return Stale
+	}
+	if op == Within {
+		low, high, ok := Range(want)
+		if !ok {
+			return NoData
+		}
+		if below := Evaluate(value, AtLeast, low, 0, 0); below != True {
+			return below
+		}
+		return Evaluate(value, AtMost, high, 0, 0)
 	}
 	cmp, numeric := Compare(value, want)
 	ok := false

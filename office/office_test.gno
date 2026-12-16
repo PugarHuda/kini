@@ -12,14 +12,14 @@ import (
 
 func TestOrdersStopWhenTheDocumentStopsBeingTrue(cur realm, t *testing.T) {
 	testing.SetRealm(testing.NewUserRealm(testutils.TestAddress("alice")))
-	uassert.AbortsWithMessage(t, cur, "the terms do not hold: NO DATA", func() { Order(cross(cur), 1) })
+	uassert.AbortsWithMessage(t, cur, "claim 1.1 does not hold: NO DATA", func() { Order(cross(cur), 1) })
 
 	cafe.SetPrice(cross(cur), 25000)
 	uassert.Equal(t, 3, Order(cross(cur), 3))
 	has(t, "**TRUE**")
 
 	cafe.SetPrice(cross(cur), 30000) // nobody touches the office or its document
-	uassert.AbortsWithMessage(t, cur, "the terms do not hold: NO LONGER TRUE", func() { Order(cross(cur), 1) })
+	uassert.AbortsWithMessage(t, cur, "claim 1.1 does not hold: NO LONGER TRUE", func() { Order(cross(cur), 1) })
 	has(t, "**NO LONGER TRUE**")
 
 	cafe.SetPrice(cross(cur), 28000)

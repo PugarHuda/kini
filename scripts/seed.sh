@@ -22,10 +22,11 @@ fresh=150000 # blocks, several days: these numbers move slowly
 
 call cafe SetPrice 25000
 call sources Refresh
+call govern Refresh
 [ "$CHAIN" = dev ] || call pools Refresh # a local chain has no GnoSwap
 
 id=$(publish "What a coffee costs at Cafe Kini" \
-"Cafe Kini is a small realm with one product. This article quotes its price.
+"Cafe Kini is a small realm with one product. A coffee costs **{{$ns/cafe/v0:coffee-price}}** right now. That number is read from the shop each time you open this page. The claims below say what the author expected when they wrote it.
 
 Open the [cafe](/r/nym-kiniapp001/cafe/v0), change the price, and come back. Nobody edits this page, but its status will change.")
 call kini AddClaim "$id" "A coffee costs 25000" "$ns/cafe/v0:coffee-price" is 25000 0
@@ -34,29 +35,54 @@ call kini AddClaim "$id" "You can always get a coffee for 50000 or less" "$ns/ca
 terms=$("$gnokey" query vm/qrender -data "$ns/office/v0:" -remote "$REMOTE" | sed -n 's#.*kini/v0:a/\([0-9]*\)).*#\1#p')
 call kini AddConclusion "$id" "The office keeps buying its coffee here" "$terms.1"
 
-id=$(publish "Are the Gno.land docs still right about names?" \
-"The page on [users and teams](https://docs.gno.land/resources/users-and-teams) said on 16 December 2026 that username-based namespaces are \"not currently supported\". The first claim below is that sentence, checked against the chain.
-
-Names do work today. Register one such as nym-alice123 in [r/sys/namereg](/r/sys/namereg/v0), then deploy under it. Kini itself lives under a registered name.")
-call kini AddClaim "$id" "Docs: username-based namespaces are not supported (0 registered names)" "$ns/sources/v0:registered-names" is 0 $fresh
-call kini AddClaim "$id" "Anyone can register a name such as nym-alice123" "$ns/sources/v0:names-open" is yes $fresh
-call kini AddConclusion "$id" "You do not have to deploy under a raw g1 address" "!$id.1, $id.2"
-
 id=$(publish "How busy is this chain?" \
-"Three numbers, read on chain by the [sources realm](/r/nym-kiniapp001/sources/v0). Anyone can refresh them, and no server is involved.
+"Right now {{$ns/sources/v0:validators}} validators secure this chain, {{$ns/sources/v0:registered-names}} names are registered, and {{$ns/sources/v0:wrapped-gnot}} GNOT is wrapped so that apps can use it.
 
-A report older than 150,000 blocks, several days, is marked stale instead of being trusted.")
-call kini AddClaim "$id" "At least 15 validators secure the chain" "$ns/sources/v0:validators" at-least 15 $fresh
+The [sources realm](/r/nym-kiniapp001/sources/v0) reads these numbers on chain. Anyone can refresh them, and no server is involved. A report older than 150,000 blocks, several days, is marked stale instead of being trusted.")
+call kini AddClaim "$id" "Between 10 and 100 validators secure the chain" "$ns/sources/v0:validators" within 10..100 $fresh
 call kini AddClaim "$id" "More than 100 names are registered" "$ns/sources/v0:registered-names" at-least 101 $fresh
 call kini AddClaim "$id" "At least one million GNOT is wrapped" "$ns/sources/v0:wrapped-gnot" at-least 1000000 $fresh
 
+id=$(publish "Can you run a script with gnokey here?" \
+"The docs teach [maketx run](https://docs.gno.land/resources/gnokey), which sends a short Gno program instead of a single call. They add that a chain can limit it to a list of addresses, and that you should check the list first. This page checks it for you.
+
+On this chain the list holds **{{$ns/govern/v0:run-allowlist}}** addresses. An empty list would mean that everybody can use it. GovDAO can change the list by vote, so a tutorial that depends on the command can stop working without any edit.
+
+If you are not on the list, call a function of a deployed realm instead, or deploy your own package.")
+call kini AddClaim "$id" "Anyone can use maketx run (the list is empty)" "$ns/govern/v0:run-allowlist" is 0 $fresh
+call kini AddConclusion "$id" "Without a place on the list, you need a deployed package" "!$id.1"
+
+id=$(publish "Does GovDAO vote the way its constitution says?" \
+"The [constitution](https://docs.gno.land/constitution) gives a T1 member 3 votes, a T2 member 2 and a T3 member 1. It also sets a target of at least 70 T1 members in 7 years. The code of [GovDAO](/r/gov/dao) has its own numbers. This page compares the two.
+
+In the code, the votes are {{$ns/govern/v0:t1-votes}}, {{$ns/govern/v0:t2-votes}} and {{$ns/govern/v0:t3-votes}}. GovDAO has received {{$ns/govern/v0:proposals}} proposals so far, and a proposal can change these rules. The caps on the total votes of T2 and T3 are not checked here.")
+call kini AddClaim "$id" "A T1 member has 3 votes" "$ns/govern/v0:t1-votes" is 3 $fresh
+call kini AddClaim "$id" "A T2 member has 2 votes before the cap" "$ns/govern/v0:t2-votes" is 2 $fresh
+call kini AddClaim "$id" "A T3 member has 1 vote before the cap" "$ns/govern/v0:t3-votes" is 1 $fresh
+call kini AddClaim "$id" "The code aims for at least 70 T1 members" "$ns/govern/v0:t1-target" is 70 $fresh
+call kini AddClaim "$id" "GovDAO runs the code this article describes, impl/v0" "$ns/govern/v0:code" is gno.land/r/gov/dao/impl/v0 $fresh
+call kini AddConclusion "$id" "Votes count the way the constitution says" "$id.1, $id.2, $id.3, $id.5"
+
+names=$(publish "Are the Gno.land docs still right about names?" \
+"The page on [users and teams](https://docs.gno.land/resources/users-and-teams) said on 16 December 2026 that username-based namespaces are \"not currently supported\". The first claim below is that sentence, checked against the chain.
+
+Names do work today: {{$ns/sources/v0:registered-names}} of them are registered. Register one such as nym-alice123 in [r/sys/namereg](/r/sys/namereg/v0), then deploy under it. Kini itself lives under a registered name.")
+call kini AddClaim "$names" "Docs: username-based namespaces are not supported (0 registered names)" "$ns/sources/v0:registered-names" is 0 $fresh
+call kini AddClaim "$names" "Anyone can register a name such as nym-alice123" "$ns/sources/v0:names-open" is yes $fresh
+call kini AddClaim "$names" "Only the holder of a name can deploy under it" "$ns/govern/v0:names-enforced" is yes $fresh
+call kini AddConclusion "$names" "You do not have to deploy under a raw g1 address" "!$names.1, $names.2"
+
 [ "$CHAIN" = dev ] && exit 0
 id=$(publish "Are the GnoSwap docs still right about fees?" \
-"The [fees page](https://docs.gnoswap.io/core-concepts/fees) of GnoSwap names its prices, and governance can change them at any time. These claims compare that page with what the [pool realm](/r/gnoswap/pool) charges now.
+"The [fees page](https://docs.gnoswap.io/core-concepts/fees) of GnoSwap names its prices, and governance can change them at any time. These claims compare that page with what the [pool](/r/gnoswap/pool), [router](/r/gnoswap/router) and [staker](/r/gnoswap/staker) realms charge now.
 
-They also name the code this article was written for. If GnoSwap replaces it, the last line stops holding, and everything here needs a new look. This is not financial advice.")
+The main pool holds {{$ns/pools/v0:gnot-in-gns-pool}} GNOT, and one GNOT buys {{$ns/pools/v0:gns-per-gnot}} GNS there. A single large swap can move that price, so do not build on it.
+
+The article also names the code it was written for. If GnoSwap replaces it, that line stops holding, and everything here needs a new look. This is not financial advice.")
 call kini AddClaim "$id" "Creating a pool costs 100 GNS" "$ns/pools/v0:creation-fee-gns" is 100 $fresh
 call kini AddClaim "$id" "GnoSwap keeps 1% of the swap fees you collect" "$ns/pools/v0:withdrawal-fee-bps" is 100 $fresh
+call kini AddClaim "$id" "A swap through the router costs 0.15% (15 basis points)" "$ns/pools/v0:router-fee-bps" is 15 $fresh
+call kini AddClaim "$id" "GnoSwap keeps 1% of your staking rewards" "$ns/pools/v0:unstaking-fee-bps" is 100 $fresh
 call kini AddClaim "$id" "The pools run the code this article describes, pool/v1" "$ns/pools/v0:pool-code" is gno.land/r/gnoswap/pool/v1 $fresh
-call kini AddConclusion "$id" "The fees page is up to date" "$id.1, $id.2, $id.3"
+call kini AddConclusion "$id" "The fees page is up to date" "$id.1, $id.2, $id.3, $id.4, $id.5"
 call kini Pick "$id" true

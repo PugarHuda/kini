@@ -1,6 +1,6 @@
 // Package sources reports facts for realms that do not know about Kini. It reads
 // them directly on chain, so there is no server and no bot to trust. Anyone may
-// call Refresh.
+// call Refresh or Report.
 package sources
 
 import (
@@ -13,12 +13,30 @@ import (
 	"gno.land/r/sys/validators/v0"
 )
 
-// Refresh reads every source and reports the values to Kini.
+var names = []string{"validators", "registered-names", "wrapped-gnot", "names-open"}
+
+// Refresh reports every fact.
 func Refresh(cur realm) {
-	kini.Record(cross(cur), "validators", validatorCount())
-	kini.Record(cross(cur), "registered-names", nameCount())
-	kini.Record(cross(cur), "wrapped-gnot", wrappedGnot())
-	kini.Record(cross(cur), "names-open", namesOpen())
+	for _, name := range names {
+		kini.Record(cross(cur), name, read(name))
+	}
+}
+
+// Report reports one fact. It needs far less gas than Refresh.
+func Report(cur realm, name string) { kini.Record(cross(cur), name, read(name)) }
+
+func read(name string) string {
+	switch name {
+	case "validators":
+		return validatorCount()
+	case "registered-names":
+		return nameCount()
+	case "wrapped-gnot":
+		return wrappedGnot()
+	case "names-open":
+		return namesOpen()
+	}
+	panic("no such fact: " + name)
 }
 
 func validatorCount() string { return strconv.Itoa(len(validators.GetValidators())) }

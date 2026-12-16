@@ -1,7 +1,9 @@
 package lamp
 
 import (
+	"strings"
 	"testing"
+	"time"
 
 	"gno.land/p/nt/testutils/v0"
 	"gno.land/p/nt/uassert/v0"
@@ -10,23 +12,33 @@ import (
 )
 
 func TestOnlyTheRegistryRunsTheJob(cur realm, t *testing.T) {
-	uassert.True(t, registry.Exists(jobs[0]))
-	uassert.True(t, registry.Exists(jobs[1]))
-	uassert.Equal(t, "gno.land/r/nym-kiniapp001/lamp/v0", registry.Owner(jobs[0]))
+	uassert.True(t, registry.Exists(job))
+	uassert.Equal(t, "gno.land/r/nym-kiniapp001/lamp/v0", registry.Owner(job))
 
 	testing.SetRealm(testing.NewUserRealm(testutils.TestAddress("alice")))
-	if err := refreshSources(cross(cur), jobs[0]); err == nil {
+	if err := refresh(cross(cur), job); err == nil {
 		t.Error("a wallet ran the job")
 	}
 	testing.SetRealm(testing.NewCodeRealm(registry.Path()))
-	if err := refreshSources(cross(cur), jobs[1]); err == nil {
+	if err := refresh(cross(cur), job+1); err == nil {
 		t.Error("the wrong job ran")
 	}
-	_, _, ok := kini.Fact("gno.land/r/nym-kiniapp001/sources/v0:validators")
-	uassert.False(t, ok)
-	if err := refreshSources(cross(cur), jobs[0]); err != nil {
-		t.Error(err)
+}
+
+func TestEveryTurnReports(cur realm, t *testing.T) {
+	testing.SetRealm(testing.NewCodeRealm(registry.Path()))
+	ran := 0
+	for range turns {
+		now := turn(time.Now().Unix())
+		if !strings.HasPrefix(now, "pools ") && now != "govern code" { // the test chain has no GnoSwap and no GovDAO code
+			if err := refresh(cross(cur), job); err != nil {
+				t.Error(now, err)
+			}
+			_, _, ok := kini.Fact("gno.land/r/nym-kiniapp001/" + strings.ReplaceAll(now, " ", "/v0:"))
+			uassert.True(t, ok, now)
+			ran++
+		}
+		testing.SkipHeights(every / 5) // 5 seconds each
 	}
-	_, _, ok = kini.Fact("gno.land/r/nym-kiniapp001/sources/v0:validators")
-	uassert.True(t, ok)
+	uassert.Equal(t, 11, ran)
 }

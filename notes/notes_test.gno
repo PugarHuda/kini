@@ -10,6 +10,10 @@ import (
 )
 
 func TestANoteNeedsPeopleWhoDisagreeElsewhere(cur realm, t *testing.T) {
+	registered := hasName
+	defer func() { hasName = registered }()
+	hasName = func(a address) bool { return a != testutils.TestAddress("nameless") }
+
 	testing.SetRealm(testing.NewUserRealm(testutils.TestAddress("author")))
 	article := kini.Publish(cross(cur), "Title", "Some text.")
 	first := Write(cross(cur), article, "A note that divides readers")
@@ -20,6 +24,10 @@ func TestANoteNeedsPeopleWhoDisagreeElsewhere(cur realm, t *testing.T) {
 
 	testing.SetRealm(testing.NewUserRealm(testutils.TestAddress("writer")))
 	second := Write(cross(cur), article, "A note with *context*")
+
+	testing.SetRealm(testing.NewUserRealm(testutils.TestAddress("nameless")))
+	uassert.AbortsWithMessage(t, cur, "register a name at gno.land/r/sys/namereg/v0 before you rate", func() { Rate(cross(cur), first, true) })
+	uassert.False(t, registered(testutils.TestAddress("nameless")))
 
 	// Three friends who agree on everything are not enough.
 	for _, name := range []string{"a1", "a2", "a3"} {

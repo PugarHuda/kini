@@ -31,9 +31,7 @@ func Order(cur realm, n int) int {
 	if n < 1 || n > maxCups {
 		panic("order 1 to " + strconv.Itoa(maxCups) + " cups")
 	}
-	if status := kini.Status(terms, rule); status != "TRUE" {
-		panic("the terms do not hold: " + status)
-	}
+	kini.Require(terms, rule)
 	cups += n
 	return cups
 }

@@ -2,8 +2,9 @@
 // when people who disagree elsewhere both find it useful, an idea borrowed from
 // Community Notes. A crowd that always agrees cannot push a note through alone.
 //
-// This is a simple version of that idea. One person with many wallets can still
-// stage a disagreement, so a shown note is context, not proof.
+// This is a simple version of that idea. Only wallets with a registered gno.land
+// name can rate, so every extra vote costs a registration. Somebody who pays for
+// many names can still stage a disagreement: a shown note is context, not proof.
 package notes
 
 import (
@@ -15,6 +16,7 @@ import (
 	"gno.land/p/nt/markdown/sanitize/v0"
 	"gno.land/p/nt/seqid/v0"
 	"gno.land/r/nym-kiniapp001/kini/v0"
+	"gno.land/r/sys/users"
 )
 
 const (
@@ -39,6 +41,9 @@ var (
 	ratings   avl.Tree // "<address>:<note id>" -> bool
 	ratedBy   avl.Tree // address -> []int, newest last
 )
+
+// hasName is a variable so that the tests need not register names.
+var hasName = func(a address) bool { return users.ResolveAddress(a) != nil }
 
 // Write adds a note to an article, one per person, and returns its number.
 func Write(cur realm, article int, text string) int {
@@ -71,6 +76,9 @@ func Rate(cur realm, id int, helpful bool) {
 	rater := cur.Previous().Address()
 	if rater == n.author {
 		panic("you cannot rate your own note")
+	}
+	if !hasName(rater) {
+		panic("register a name at gno.land/r/sys/namereg/v0 before you rate")
 	}
 	if ratings.Has(ratingKey(rater, id)) {
 		panic("you already rated this note")
@@ -123,7 +131,7 @@ func Render(path string) string {
 	}
 	if title == "" {
 		return "# Reader notes\n\nAdd context to a [Kini article](/r/nym-kiniapp001/kini/v0). Open this page with the number of the article, for example [:1](/r/nym-kiniapp001/notes/v0:1).\n\n" +
-			"A note is shown once at least " + itoa(minHelpful) + " people find it useful, among them two who disagreed about another note.\n"
+			"A note is shown once at least " + itoa(minHelpful) + " people find it useful, among them two who disagreed about another note. You need a [registered name](/r/sys/namereg/v0) to rate.\n"
 	}
 	shown, waiting := "", ""
 	ids := idsOf(article)

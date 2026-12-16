@@ -151,7 +151,7 @@ func TestAddClaimRefusesBadInput(cur realm, t *testing.T) {
 		return func() { AddClaim(cross(cur), id, text, fact, op, want, age) }
 	}
 	uassert.AbortsWithMessage(t, cur, `fact must look like "gno.land/r/name/realm:fact-name"`, add("t", "price", "is", "1", 0))
-	uassert.AbortsWithMessage(t, cur, `op must be "is", "is-not", "at-least" or "at-most"`, add("t", shop+":p", ">", "1", 0))
+	uassert.AbortsWithMessage(t, cur, `op must be "is", "is-not", "at-least", "at-most" or "within"`, add("t", shop+":p", ">", "1", 0))
 	uassert.AbortsWithMessage(t, cur, "at-least and at-most need a number", add("t", shop+":p", "at-least", "many", 0))
 	uassert.AbortsWithMessage(t, cur, "maxAge cannot be negative", add("t", shop+":p", "is", "1", -1))
 	for i := 0; i < maxClaims; i++ {
@@ -457,4 +457,110 @@ func TestPagesDoNotPanic(cur realm, t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestTextShowsLiveValues(cur realm, t *testing.T) {
+	testing.SetRealm(testing.NewCodeRealm("gno.land/r/test/live"))
+	Record(cross(cur), "price", "25000")
+	Record(cross(cur), "evil", "# x [y](z) <b>")
+	id := Publish(cross(cur), "Live", "It costs {{gno.land/r/test/live:price}} today.\n\n{{gno.land/r/test/live:evil}}\n\n{{gno.land/r/test/live:none}} {{not a key}} {{open")
+	url := "](" + home + ":f/" + itoa(facts.Get("gno.land/r/test/live:price").(*fact).id) + ")"
+	page := Render("a/" + itoa(id))
+	has(t, page, "It costs [25000"+url+" today.")
+	has(t, page, "(not reported yet) {{not a key}} {{open")
+	hasNot(t, page, "[y](z)")
+	hasNot(t, page, "<b>")
+	has(t, Render("json/"+itoa(id)), `"live":[{"fact":"gno.land/r/test/live:price","value":"25000","factID":`)
+
+	testing.SkipHeights(5)
+	Record(cross(cur), "price", "30000")
+	has(t, Render("a/"+itoa(id)), "It costs [30000"+url)
+	hasNot(t, Render("a/"+itoa(id)), "25000")
+	has(t, Render("a/"+itoa(id)+"?at="+num(runtime.ChainHeight()-1)), "It costs [25000"+url)
+	uassert.Equal(t, 0, len(facts.Get("gno.land/r/test/live:price").(*fact).citedBy))
+	uassert.False(t, facts.Has("gno.land/r/test/live:none")) // reading creates nothing
+}
+
+func TestClaimWithinARange(cur realm, t *testing.T) {
+	testing.SetRealm(testing.NewCodeRealm("gno.land/r/test/range"))
+	id := Publish(cross(cur), "Range", "Some text.")
+	n := AddClaim(cross(cur), id, "About 100", "gno.land/r/test/range:n", "within", "98..102", 0)
+	for _, in := range [][2]string{{"98", "TRUE"}, {"101.5", "TRUE"}, {"102.1", "NO LONGER TRUE"}, {"x", "NO DATA"}} {
+		Record(cross(cur), "n", in[0])
+		uassert.Equal(t, in[1], Status(id, n), in[0])
+	}
+	has(t, Render("a/"+itoa(id)), "is between **98** and **102**")
+	for _, bad := range []string{"98", "102..98", "a..b", "1..2..3", "gno.land/r/test/range:m"} {
+		uassert.AbortsWithMessage(t, cur, "within needs two numbers, such as 98..102", func() {
+			AddClaim(cross(cur), id, "x", "gno.land/r/test/range:n", "within", bad, 0)
+		})
+	}
+}
+
+func TestClaimKnowsSinceWhen(cur realm, t *testing.T) {
+	testing.SetRealm(testing.NewCodeRealm("gno.land/r/test/since"))
+	Record(cross(cur), "n", "1")
+	testing.SkipHeights(5)
+	id := Publish(cross(cur), "Since", "Some text.")
+	AddClaim(cross(cur), id, "At most 2", "gno.land/r/test/since:n", "at-most", "2", 0)
+	added := runtime.ChainHeight()
+	has(t, Render("a/"+itoa(id)), "True since block "+num(added)+", when the claim was added")
+
+	testing.SkipHeights(5)
+	Record(cross(cur), "n", "2") // a change that does not break it
+	testing.SkipHeights(5)
+	Record(cross(cur), "n", "3")
+	broke := runtime.ChainHeight()
+	testing.SkipHeights(5)
+	Record(cross(cur), "n", "4")
+	page := Render("a/" + itoa(id))
+	has(t, page, "It stopped being true at block "+num(broke)+", "+num(broke-added)+" blocks after the claim was added")
+	has(t, Render("json/"+itoa(id)), `"added":`+num(added)+`,"since":`+num(broke))
+
+	testing.SkipHeights(5)
+	Record(cross(cur), "n", "2")
+	has(t, Render("a/"+itoa(id)), "True since block "+num(runtime.ChainHeight())+".")
+}
+
+func TestRequireStopsTheCaller(cur realm, t *testing.T) {
+	testing.SetRealm(testing.NewCodeRealm("gno.land/r/test/require"))
+	Record(cross(cur), "n", "1")
+	id := Publish(cross(cur), "Require", "Some text.")
+	n := AddClaim(cross(cur), id, "n is one", "gno.land/r/test/require:n", "is", "1", 0)
+	Require(id, n)
+	Record(cross(cur), "n", "2")
+	uassert.PanicsWithMessage(t, cur, "claim "+itoa(id)+".1 does not hold: NO LONGER TRUE", func() { Require(id, n) })
+	uassert.PanicsWithMessage(t, cur, "claim 9999.1 does not exist", func() { Require(9999, 1) })
+}
+
+func TestFactsJSON(cur realm, t *testing.T) {
+	testing.SetRealm(testing.NewCodeRealm("gno.land/r/test/fjson"))
+	RecordWithNote(cross(cur), "n", "1", "first")
+	testing.SkipHeights(1)
+	RecordWithNote(cross(cur), "n", `2"`, "second")
+	has(t, Render("json/f"), `"key":"gno.land/r/test/fjson:n","value":"2\""`)
+	id := itoa(facts.Get("gno.land/r/test/fjson:n").(*fact).id)
+	page := Render("json/f/" + id)
+	has(t, page, `"history":[{"value":"1","note":"first","height":`)
+	has(t, page, `{"value":"2\"","note":"second"`)
+	uassert.Equal(t, "null", Render("json/f/9999"))
+}
+
+func TestOneRealmCannotFloodTheFrontPage(cur realm, t *testing.T) {
+	testing.SetRealm(testing.NewUserRealm(alice))
+	id := Publish(cross(cur), "Flood", "Some text.")
+	AddClaim(cross(cur), id, "x", "gno.land/r/test/quiet:n", "is", "1", 0)
+	for i := 0; i < maxRecent+2; i++ {
+		AddClaim(cross(cur), id, "x", "gno.land/r/test/loud:n"+itoa(i), "is", "1", 0)
+	}
+	testing.SetRealm(testing.NewCodeRealm("gno.land/r/test/quiet"))
+	Record(cross(cur), "n", "1")
+	Record(cross(cur), "n", "2")
+	testing.SetRealm(testing.NewCodeRealm("gno.land/r/test/loud"))
+	for i := 0; i < maxRecent+2; i++ {
+		Record(cross(cur), "n"+itoa(i), "1")
+		Record(cross(cur), "n"+itoa(i), "2")
+	}
+	uassert.Equal(t, maxPerRealm, strings.Count(Render("json"), `"fact":"gno.land/r/test/loud:`)-maxRecent-2)
+	has(t, Render("json"), `"fact":"gno.land/r/test/quiet:n","factID":`)
 }

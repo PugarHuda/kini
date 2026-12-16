@@ -15,24 +15,26 @@ import (
 	"strings"
 	"time"
 
-	"gno.land/p/nt/avl/v0"
+	"gno.land/p/nt/bptree/v0"
 	"gno.land/p/nt/seqid/v0"
 	"gno.land/p/nym-kiniapp001/claim/v0"
 )
 
 const (
-	maxName    = 64
-	maxValue   = 128
-	maxTitle   = 120
-	maxBody    = 8000
-	maxText    = 200
-	maxKey     = 320
-	maxClaims  = 20
-	maxHistory = 10
-	maxRecent  = 10
-	maxWeight  = 10
-	maxPicks   = 5
-	maxImpact  = 50
+	maxName     = 64
+	maxValue    = 128
+	maxTitle    = 120
+	maxBody     = 8000
+	maxText     = 200
+	maxKey      = 320
+	maxClaims   = 20
+	maxHistory  = 30
+	maxLive     = 50 // live values in one text
+	maxRecent   = 10
+	maxPerRealm = 3 // of maxRecent, so that one realm cannot push out the others
+	maxWeight   = 10
+	maxPicks    = 5
+	maxImpact   = 50
 )
 
 // fact is the latest value one realm reported under one name. It exists before
@@ -67,7 +69,8 @@ func parseChange(line string) change {
 type statement struct {
 	n      int // stable number within the article
 	text   string
-	weight int // how many statements it takes to work out this one
+	weight int   // how many statements it takes to work out this one
+	added  int64 // block
 
 	fact   *fact
 	op     string
@@ -100,12 +103,12 @@ type article struct {
 }
 
 var (
-	facts     avl.Tree // key -> *fact
-	factsByID avl.Tree // id -> *fact
-	articles  avl.Tree // id -> *article
-	recent    []int    // cited facts whose value changed, newest first
-	picks     []int    // articles shown first, newest pick first
-	owner     address  // chooses picks, and can do nothing else
+	facts     = bptree.NewBPTree32() // key -> *fact
+	factsByID = bptree.NewBPTree32() // id -> *fact
+	articles  = bptree.NewBPTree32() // id -> *article
+	recent    []int                  // cited facts whose value changed, newest first
+	picks     []int                  // articles shown first, newest pick first
+	owner     address                // chooses picks, and can do nothing else
 )
 
 func init(cur realm) { owner = cur.Previous().Address() }
@@ -142,7 +145,7 @@ func RecordWithNote(cur realm, name, value, note string) bool {
 	}
 	f.log = line
 	if known && len(f.citedBy) > 0 {
-		remember(f.id)
+		remember(f)
 	}
 	chain.Emit("FactChanged", "fact", f.key, "value", value, "note", note)
 	return true
@@ -183,16 +186,20 @@ func Edit(cur realm, id int, title, body string) {
 // AddClaim attaches a checked statement to an article and returns its number.
 //
 // fact is "<realm path>:<name>"; it may be a fact that was not reported yet.
-// op is "is", "is-not", "at-least" or "at-most". want is a value, or the key of
-// another fact to compare with. maxAge is how many blocks a
-// report stays good for; 0 means it never goes stale.
+// op is "is", "is-not", "at-least", "at-most" or "within". want is a value, or
+// the key of another fact to compare with; for "within" it is a range such as
+// "98..102". maxAge is how many blocks a report stays good for; 0 means it
+// never goes stale.
 func AddClaim(cur realm, id int, text, fact, op, want string, maxAge int64) int {
 	a := mustOwn(id, cur.Previous().Address())
 	if !validKey(fact) {
 		panic(`fact must look like "gno.land/r/name/realm:fact-name"`)
 	}
 	if !claim.ValidOp(op) {
-		panic(`op must be "is", "is-not", "at-least" or "at-most"`)
+		panic(`op must be "is", "is-not", "at-least", "at-most" or "within"`)
+	}
+	if _, _, ok := claim.Range(want); op == claim.Within && !ok {
+		panic("within needs two numbers, such as 98..102")
 	}
 	versus := validKey(want)
 	if !versus && !validLine(want, maxValue) {
@@ -231,7 +238,8 @@ func AddDeadline(cur realm, id int, text, until string) int {
 
 // AddConclusion attaches a statement that holds only while other claims hold,
 // and returns its number. restsOn lists them as article.claim, for example
-// "1.2, !3.1", where ! means that the claim must not hold. They may belong to any author and may be conclusions themselves.
+// "1.2, !3.1", where ! means that the claim must not hold. They may belong to
+// any author and may be conclusions themselves.
 func AddConclusion(cur realm, id int, text, restsOn string) int {
 	a := mustOwn(id, cur.Previous().Address())
 	s := &statement{text: text, weight: 1}
@@ -320,6 +328,20 @@ func Status(id, number int) string {
 		return s.status(0).String()
 	}
 	return ""
+}
+
+// Require stops the caller unless a claim is TRUE. One line makes a document
+// part of the code that it describes:
+//
+//	kini.Require(1, 2)
+func Require(id, number int) {
+	switch status := Status(id, number); status {
+	case "TRUE":
+	case "":
+		panic("claim " + premise{article: id, n: number}.String() + " does not exist")
+	default:
+		panic("claim " + premise{article: id, n: number}.String() + " does not hold: " + status)
+	}
 }
 
 // StatusAt is Status with the values facts had at an earlier block, whether or
@@ -423,6 +445,34 @@ func (s *statement) age() int64 {
 	return runtime.ChainHeight() - height
 }
 
+// since is the block from which a claim about a fact has had its present status,
+// as far back as the claim and the kept changes go.
+func (s *statement) since() int64 {
+	var heights []int64 // newest first
+	for _, f := range []*fact{s.fact, s.other} {
+		if f == nil {
+			continue
+		}
+		for _, c := range f.history() {
+			i := 0
+			for i < len(heights) && heights[i] > c.height {
+				i++
+			}
+			heights = append(heights[:i], append([]int64{c.height}, heights[i:]...)...)
+		}
+	}
+	now := s.status(runtime.ChainHeight() + 1)
+	for _, h := range heights {
+		if h <= s.added {
+			break
+		}
+		if s.status(h-1) != now {
+			return h
+		}
+	}
+	return s.added
+}
+
 // left is how many blocks remain before s goes stale, once less than a fifth of
 // its maximum age is left. Otherwise it is 0.
 func (s *statement) left() int64 {
@@ -465,14 +515,15 @@ func (f *fact) history() []change {
 
 // valueAt returns the value at a block or, for 0, now.
 func (f *fact) valueAt(at int64) (string, bool) {
-	if at == 0 && f.reported() {
-		return f.value(), true
-	}
-	history := f.history()
-	for i := len(history) - 1; i >= 0; i-- {
-		if history[i].height <= at {
-			return history[i].value, true
+	for rest := f.log; rest != ""; {
+		i := strings.LastIndex(rest, "\n")
+		if c := parseChange(rest[i+1:]); at == 0 || c.height <= at {
+			return c.value, true
 		}
+		if i < 0 {
+			break
+		}
+		rest = rest[:i]
 	}
 	return "", false
 }
@@ -496,7 +547,7 @@ func (a *article) add(s *statement) int {
 		panic("the claim must be one line of 1 to " + itoa(maxText) + " bytes")
 	}
 	a.lastN++
-	s.n = a.lastN
+	s.n, s.added = a.lastN, runtime.ChainHeight()
 	a.claims = append(a.claims, s)
 	a.touch()
 	return s.n
@@ -524,14 +575,26 @@ func mustOwn(id int, caller address) *article {
 	return a
 }
 
-func remember(id int) {
-	next := []int{id}
-	for _, old := range recent {
-		if old != id && len(next) < maxRecent {
-			next = append(next, old)
+func remember(f *fact) {
+	next, same := []int{f.id}, 1
+	for _, id := range recent {
+		if id == f.id || len(next) == maxRecent {
+			continue
 		}
+		if factsByID.Get(idKey(id)).(*fact).source() == f.source() {
+			if same == maxPerRealm {
+				continue
+			}
+			same++
+		}
+		next = append(next, id)
 	}
 	recent = next
+}
+
+func (f *fact) source() string {
+	source, _, _ := strings.Cut(f.key, ":")
+	return source
 }
 
 func checkText(title, body string) {

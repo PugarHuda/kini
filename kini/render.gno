@@ -29,6 +29,8 @@ func newRouter() *mux.Router {
 	r.HandleFunc("new", renderNew)
 	r.HandleFunc("docs", renderDocs)
 	r.HandleFunc("json", renderIndexJSON)
+	r.HandleFunc("json/f", renderFactsJSON)
+	r.HandleFunc("json/f/{id}", renderFactJSON)
 	r.HandleFunc("json/{id}", renderArticleJSON)
 	return r
 }
@@ -84,7 +86,7 @@ func renderArticle(w *mux.ResponseWriter, req *mux.Request) {
 		w.Write("> [!INFO] This is how the claims stood at block " + num(at) + "\n> The text is today's, and maximum ages are ignored. [Back to now](" + url + ")\n\n")
 	}
 	w.Write("By " + a.author.String() + " · revision " + itoa(a.revision) + " · block " + num(a.height) + " · " + a.summary(at) + "\n\n")
-	w.Write(sanitize.Block(a.body))
+	w.Write(sanitize.Block(a.live(at)))
 	if len(a.claims) > 0 {
 		w.Write("## Claims\n\n")
 	}
@@ -95,6 +97,57 @@ func renderArticle(w *mux.ResponseWriter, req *mux.Request) {
 		w.Write("[See the claims before the last change](" + url + "?at=" + num(changed-1) + ")\n\n")
 	}
 	w.Write("---\n\n" + button("Edit", home+":a/"+itoa(a.id)+"/edit", "outline") + button("All articles", home, "outline") + "\n")
+}
+
+// live is the text with every {{fact key}} replaced by the value of that fact,
+// at a block or, for 0, now. Values are escaped, because any realm can report
+// anything. Keys that are not valid stay as they are.
+func (a *article) live(at int64) string {
+	out, rest := "", a.body
+	for i := 0; i < maxLive; i++ {
+		before, after, _ := strings.Cut(rest, "{{")
+		key, tail, ok := strings.Cut(after, "}}")
+		if !ok {
+			break
+		}
+		out += before
+		if !validKey(key) {
+			out += "{{" // look again right after it, in case a real one is inside
+			rest = after
+			continue
+		}
+		rest = tail
+		f, _ := facts.Get(key).(*fact)
+		if f == nil {
+			out += "(not reported yet)"
+		} else if value, ok := f.valueAt(at); ok {
+			out += "[" + sanitize.InlineText(value) + "](" + home + ":f/" + itoa(f.id) + ")"
+		} else {
+			out += "(not reported yet)"
+		}
+	}
+	return out + rest
+}
+
+// liveJSON lists the facts that the text shows.
+func (a *article) liveJSON() string {
+	out, rest, seen := "", a.body, map[string]bool{}
+	for i := 0; i < maxLive; i++ {
+		_, after, _ := strings.Cut(rest, "{{")
+		key, _, ok := strings.Cut(after, "}}")
+		if !ok {
+			break
+		}
+		rest = after
+		if f, _ := facts.Get(key).(*fact); f != nil && f.reported() && !seen[key] {
+			seen[key] = true
+			if out != "" {
+				out += ","
+			}
+			out += `{"fact":` + quote(key) + `,"value":` + quote(f.value()) + `,"factID":` + itoa(f.id) + "}"
+		}
+	}
+	return "[" + out + "]"
 }
 
 // lastChange is the block where a fact behind the claims last changed, or 0. A
@@ -142,6 +195,9 @@ func (s *statement) render(id int, at int64) string {
 	if s.other != nil {
 		want = s.other.link()
 	}
+	if low, high, ok := claim.Range(s.want); ok && s.op == claim.Within {
+		want = bold(low) + " and " + bold(high)
+	}
 	out += "> Claim " + number + ". Holds while " + s.fact.link() + " is " + opWords[s.op] + want + ".\n>\n"
 	if at != 0 {
 		return out + "\n"
@@ -164,7 +220,17 @@ func (s *statement) render(id int, at int64) string {
 		source, _, _ := strings.Cut(f.key, ":")
 		out += ". This claim only trusts reports up to " + num(s.maxAge) + " blocks old. [Ask the source for a new one](" + strings.TrimPrefix(source, "gno.land") + ")"
 	}
-	return out + ".\n\n"
+	out += ".\n"
+	since := s.since()
+	switch {
+	case st == claim.True && since == s.added:
+		out += ">\n> True since block " + num(since) + ", when the claim was added.\n"
+	case st == claim.True:
+		out += ">\n> True since block " + num(since) + ".\n"
+	case st == claim.False && since > s.added:
+		out += ">\n> It stopped being true at block " + num(since) + ", " + num(since-s.added) + " blocks after the claim was added.\n"
+	}
+	return out + "\n"
 }
 
 // rootCause follows a conclusion that rests on broken conclusions down to the
@@ -201,7 +267,7 @@ func (p premise) link(s *statement) string {
 	return "[" + sanitize.InlineText(s.text) + "](" + home + ":a/" + itoa(p.article) + ")"
 }
 
-var opWords = map[string]string{claim.Is: "", claim.IsNot: "not ", claim.AtLeast: "at least ", claim.AtMost: "at most "}
+var opWords = map[string]string{claim.Is: "", claim.IsNot: "not ", claim.AtLeast: "at least ", claim.AtMost: "at most ", claim.Within: "between "}
 
 func renderEdit(w *mux.ResponseWriter, req *mux.Request) {
 	a := articleFrom(w, req)
@@ -240,10 +306,10 @@ func renderEdit(w *mux.ResponseWriter, req *mux.Request) {
 func claimInputs(fact, want string) string {
 	out := input("text", "The claim, in plain words", "", false)
 	out += input("fact", "Fact, for example gno.land/r/name/realm:fact-name", fact, false)
-	for _, op := range []string{claim.Is, claim.IsNot, claim.AtLeast, claim.AtMost} {
+	for _, op := range []string{claim.Is, claim.IsNot, claim.AtLeast, claim.AtMost, claim.Within} {
 		out += "<gno-select name=\"op\" value=\"" + op + "\" />\n"
 	}
-	out += input("want", "Expected value, or another fact", want, false)
+	out += input("want", "Expected value, another fact, or a range such as 98..102", want, false)
 	return out + input("maxAge", "Goes stale after this many blocks (0 = never)", "0", false)
 }
 
@@ -255,7 +321,7 @@ func renderNew(w *mux.ResponseWriter, req *mux.Request) {
 	}
 	w.Write("# Write an article\n\nStart with the text and one claim. Pick a fact from [the list](" + home + ":f) and copy its key. You can add more claims later with Edit.\n\n")
 	w.Write("<gno-form exec=\"PublishWithClaim\">\n" + input("title", "Title", "", false))
-	w.Write("<gno-textarea name=\"body\" placeholder=\"Body (Markdown)\" rows=\"10\" />\n" + claimInputs(key, value) + "</gno-form>\n")
+	w.Write("<gno-textarea name=\"body\" placeholder=\"Body (Markdown). {{fact key}} shows a live value\" rows=\"10\" />\n" + claimInputs(key, value) + "</gno-form>\n")
 }
 
 func renderFacts(w *mux.ResponseWriter, req *mux.Request) {
@@ -298,7 +364,10 @@ func renderFact(w *mux.ResponseWriter, req *mux.Request) {
 
 	w.Write("## Changes\n\n```mermaid\ntimeline\n")
 	history := f.history()
-	for _, c := range history {
+	for i, c := range history {
+		if i < len(history)-10 {
+			continue // more would not fit
+		}
 		w.Write("block " + num(c.height) + " : " + label(c.value) + "\n")
 	}
 	w.Write("```\n\n")
@@ -361,6 +430,8 @@ func renderDocs(w *mux.ResponseWriter, _ *mux.Request) {
 
 A claim can also compare two facts, such as reserves and supply: use the key of the second fact as the expected value. A deadline holds until a date.
 
+To keep a number in the text itself up to date, write its key between double braces: {{gno.land/r/name/realm:fact-name}}.
+
 A conclusion rests on other claims instead of a fact. When one of them breaks, every conclusion above it is marked too, in any article by any author.
 
 ## Report a fact from your realm
@@ -378,10 +449,10 @@ Use RecordWithNote to add a short reason, such as "beans got dearer". The fact i
 
 ## Use a claim in your realm
 
-` + "```go\n" + `if kini.Status(1, 2) != "TRUE" {
-	panic("the documented assumption no longer holds")
-}
+` + "```go\n" + `kini.Require(1, 2) // stops here unless claim 1.2 is TRUE
 ` + "```\n" + `
+Status(1, 2) returns the status as text, if you would rather decide yourself.
+
 ## Read it from a program
 
 StatusAt(article, claim, block) tells how a claim stood at an earlier block. Add ?at=block to an article to see it.
@@ -563,7 +634,7 @@ func (a *article) json(full bool) string {
 	out := `{"id":` + itoa(a.id) + `,"title":` + quote(a.title) + `,"author":` + quote(a.author.String()) +
 		`,"revision":` + itoa(a.revision) + `,"height":` + num(a.height)
 	if full {
-		out += `,"body":` + quote(a.body)
+		out += `,"body":` + quote(a.body) + `,"live":` + a.liveJSON()
 	}
 	out += `,"claims":[`
 	for i, s := range a.claims {
@@ -589,9 +660,49 @@ func (a *article) json(full bool) string {
 		if f := s.fact; f.reported() {
 			out += `,"now":` + quote(f.value()) + `,"reported":` + num(f.height) + `,"factID":` + itoa(f.id)
 		}
+		if full {
+			out += `,"added":` + num(s.added) + `,"since":` + num(s.since())
+		}
 		out += "}"
 	}
 	return out + "]}"
+}
+
+func (f *fact) json() string {
+	value := ""
+	if f.reported() {
+		value = f.value()
+	}
+	return `"id":` + itoa(f.id) + `,"key":` + quote(f.key) + `,"value":` + quote(value) + `,"height":` + num(f.height)
+}
+
+func renderFactsJSON(w *mux.ResponseWriter, _ *mux.Request) {
+	out := ""
+	// ponytail: newest 100 only, like the index.
+	factsByID.ReverseIterateByOffset(0, 100, func(_ string, v any) bool {
+		if out != "" {
+			out += ","
+		}
+		out += "{" + v.(*fact).json() + "}"
+		return false
+	})
+	w.Write("[" + out + "]")
+}
+
+func renderFactJSON(w *mux.ResponseWriter, req *mux.Request) {
+	f, ok := factsByID.Get(idKey(atoi(req.GetVar("id")))).(*fact)
+	if !ok {
+		w.Write("null")
+		return
+	}
+	out := ""
+	for _, c := range f.history() {
+		if out != "" {
+			out += ","
+		}
+		out += `{"value":` + quote(c.value) + `,"note":` + quote(c.note) + `,"height":` + num(c.height) + "}"
+	}
+	w.Write("{" + f.json() + `,"history":[` + out + "]}")
 }
 
 func premisesJSON(premises []premise) string {
