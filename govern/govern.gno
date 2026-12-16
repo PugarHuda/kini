@@ -36,12 +36,18 @@ func Report(cur realm, name string) {
 }
 
 func count() {
-	for i := 0; i < maxScan; i++ {
-		if _, err := dao.GetProposal(dao.ProposalID(proposals + 1)); err != nil {
-			return
-		}
-		proposals++
+	proposals = countFrom(proposals, func(id int64) bool {
+		_, err := dao.GetProposal(dao.ProposalID(id))
+		return err == nil
+	})
+}
+
+// countFrom goes on from n proposals. The first one has number 0.
+func countFrom(n int64, exists func(id int64) bool) int64 {
+	for i := 0; i < maxScan && exists(n); i++ {
+		n++
 	}
+	return n
 }
 
 func read(name string) string {

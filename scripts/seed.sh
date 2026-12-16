@@ -2,6 +2,9 @@
 # Publishes the first articles. Run once, after the realms are live.
 #   KEY=<key name> CHAIN=<chain id> REMOTE=<rpc url> scripts/seed.sh
 # Extra gnokey flags, such as -home, can go in GNOKEY_FLAGS.
+# If it stops half way, do not run it again: that would publish everything twice.
+# Look at what is on chain, because a call that timed out may still have gone
+# through, and run only the lines that are left.
 set -euo pipefail
 : "${KEY:?}" "${CHAIN:?}" "${REMOTE:?}"
 gnokey=${GNOKEY:-gnokey}

@@ -112,10 +112,10 @@ To explain a change, use `kini.RecordWithNote(cross(cur), "coffee-price", "30000
 ## Put a badge on your page
 
 ```md
-[![Kini](https://kini-live.vercel.app/api/badge?a=3)](https://kini-live.vercel.app/#3)
+[![Kini](https://kini-live.vercel.app/api/badge?a=7)](https://kini-live.vercel.app/#7)
 ```
 
-[![Kini](https://kini-live.vercel.app/api/badge?a=3)](https://kini-live.vercel.app/#3) shows the worst status among the claims of article 3. Add `&c=1` for a single claim.
+[![Kini](https://kini-live.vercel.app/api/badge?a=7)](https://kini-live.vercel.app/#7) shows the worst status among the claims of article 7. Add `&c=1` for a single claim.
 
 ## Fail a build when a claim breaks
 

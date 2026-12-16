@@ -50,3 +50,12 @@ func TestReportsWhatTheCodeSays(cur realm, t *testing.T) {
 		t.Error("empty page")
 	}
 }
+
+func TestCountsProposalsFromZero(t *testing.T) {
+	made := int64(0)
+	exists := func(id int64) bool { return id < made }
+	uassert.Equal(t, int64(0), countFrom(0, exists))
+	made = maxScan + 5
+	uassert.Equal(t, int64(maxScan), countFrom(0, exists)) // the rest comes with the next call
+	uassert.Equal(t, made, countFrom(maxScan, exists))
+}
