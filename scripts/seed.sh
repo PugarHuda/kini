@@ -92,7 +92,7 @@ call() { # realm function [args...]; prints what the function returned
 publish() { call kini Publish "$@"; }
 
 fresh=150000 # blocks, several days: these numbers move slowly
-slow=400000  # for GnoSwap fees, which change rarely and are too heavy for the lamp
+slow=400000  # about 18 days: for facts that change rarely and that the lamp does not refresh
 
 call cafe SetPrice 25000
 call sandbox Set 7
@@ -115,9 +115,9 @@ call kini AddConclusion "$id" "The office keeps buying its coffee here" "$terms.
 busy="How busy is this chain?"
 about="Right now {{$ns/sources/v0:validators}} validators secure this chain, {{$ns/sources/v0:registered-names}} names are registered, and {{$ns/sources/v0:wrapped-gnot}} GNOT is wrapped so that apps can use it.
 
-The [sources realm](/r/nym-kiniapp001/sources/v0) reads these numbers on chain. Anyone can refresh them, and no server is involved. A report older than 150,000 blocks, several days, is marked stale instead of being trusted."
+The [sources realm](/r/nym-kiniapp001/sources/v0) reads these numbers on chain. Anyone can refresh them, and no server is involved. A report that is too old is marked stale instead of being trusted: after about a week for names and wrapped GNOT, which change every day."
 busyid=$(publish "$busy" "$about")
-call kini AddClaim "$busyid" "Between 10 and 100 validators secure the chain" "$ns/sources/v0:validators" within 10..100 $fresh
+call kini AddClaim "$busyid" "Between 10 and 100 validators secure the chain" "$ns/sources/v0:validators" within 10..100 $slow
 call kini AddClaim "$busyid" "More than 100 names are registered" "$ns/sources/v0:registered-names" at-least 101 $fresh
 call kini AddClaim "$busyid" "At least 1000 GNOT is wrapped" "$ns/sources/v0:wrapped-gnot" at-least 1000 $fresh
 
@@ -127,18 +127,18 @@ id=$(publish "Can you run a script with gnokey here?" \
 On this chain the list holds **{{$ns/govern/v0:run-allowlist}}** addresses. An empty list would mean that everybody can use it. GovDAO can change the list by vote, so a tutorial that depends on the command can stop working without any edit.
 
 If you are not on the list, call a function of a deployed realm instead, or deploy your own package.")
-call kini AddClaim "$id" "Anyone can use maketx run (the list is empty)" "$ns/govern/v0:run-allowlist" is 0 $fresh
+call kini AddClaim "$id" "Anyone can use maketx run (the list is empty)" "$ns/govern/v0:run-allowlist" is 0 $slow
 call kini AddConclusion "$id" "Without a place on the list, you need a deployed package" "!$id.1"
 
 id=$(publish "Does GovDAO vote the way its constitution says?" \
 "The [constitution](https://docs.gno.land/constitution) gives a T1 member 3 votes, a T2 member 2 and a T3 member 1. It also sets a target of at least 70 T1 members in 7 years. The code of [GovDAO](/r/gov/dao) has its own numbers. This page compares the two.
 
 In the code, the votes are {{$ns/govern/v0:t1-votes}}, {{$ns/govern/v0:t2-votes}} and {{$ns/govern/v0:t3-votes}}. GovDAO has received {{$ns/govern/v0:proposals}} proposals so far, and a proposal can change these rules. The caps on the total votes of T2 and T3 are not checked here.")
-call kini AddClaim "$id" "A T1 member has 3 votes" "$ns/govern/v0:t1-votes" is 3 $fresh
-call kini AddClaim "$id" "A T2 member has 2 votes before the cap" "$ns/govern/v0:t2-votes" is 2 $fresh
-call kini AddClaim "$id" "A T3 member has 1 vote before the cap" "$ns/govern/v0:t3-votes" is 1 $fresh
-call kini AddClaim "$id" "The code aims for at least 70 T1 members" "$ns/govern/v0:t1-target" is 70 $fresh
-call kini AddClaim "$id" "GovDAO runs the code this article describes, impl/v0" "$ns/govern/v0:code" is gno.land/r/gov/dao/impl/v0 $fresh
+call kini AddClaim "$id" "A T1 member has 3 votes" "$ns/govern/v0:t1-votes" is 3 $slow
+call kini AddClaim "$id" "A T2 member has 2 votes before the cap" "$ns/govern/v0:t2-votes" is 2 $slow
+call kini AddClaim "$id" "A T3 member has 1 vote before the cap" "$ns/govern/v0:t3-votes" is 1 $slow
+call kini AddClaim "$id" "The code aims for at least 70 T1 members" "$ns/govern/v0:t1-target" is 70 $slow
+call kini AddClaim "$id" "GovDAO runs the code this article describes, impl/v0" "$ns/govern/v0:code" is gno.land/r/gov/dao/impl/v0 $slow
 call kini AddConclusion "$id" "Votes count the way the constitution says" "$id.1, $id.2, $id.3, $id.5"
 
 names=$(publish "Are the Gno.land docs still right about names?" \
@@ -146,8 +146,8 @@ names=$(publish "Are the Gno.land docs still right about names?" \
 
 Names do work today: {{$ns/sources/v0:registered-names}} of them are registered. Register one such as nym-alice123 in [r/sys/namereg](/r/sys/namereg/v0), then deploy under it. Kini itself lives under a registered name. [claim 2]")
 call kini AddClaim "$names" "Docs: username-based namespaces are not supported (0 registered names)" "$ns/sources/v0:registered-names" is 0 $fresh
-call kini AddClaim "$names" "Anyone can register a name such as nym-alice123" "$ns/sources/v0:names-open" is yes $fresh
-call kini AddClaim "$names" "Only the holder of a name can deploy under it" "$ns/govern/v0:names-enforced" is yes $fresh
+call kini AddClaim "$names" "Anyone can register a name such as nym-alice123" "$ns/sources/v0:names-open" is yes $slow
+call kini AddClaim "$names" "Only the holder of a name can deploy under it" "$ns/govern/v0:names-enforced" is yes $slow
 call kini AddConclusion "$names" "You do not have to deploy under a raw g1 address" "!$names.1, $names.2"
 
 if [ "$CHAIN" != dev ]; then # a local chain has no GnoSwap
@@ -194,7 +194,7 @@ Klaim di bawah memeriksa tulisan ini terus-menerus. Kalau jumlah validator kelua
 call kini Edit "$busyid" "$busy" "$about
 
 [Baca dalam bahasa Indonesia](/r/nym-kiniapp001/kini/v0:a/$id)"
-call kini AddClaim "$id" "Ada 10 sampai 100 validator" "$ns/sources/v0:validators" within 10..100 $fresh
+call kini AddClaim "$id" "Ada 10 sampai 100 validator" "$ns/sources/v0:validators" within 10..100 $slow
 call kini AddClaim "$id" "Lebih dari 100 nama sudah terdaftar" "$ns/sources/v0:registered-names" at-least 101 $fresh
 
 id=$(publish "What does it take to run a validator here?" \
@@ -203,8 +203,8 @@ id=$(publish "What does it take to run a validator here?" \
 A validator can replace its signing key once every {{$ns/govern/v0:key-rotation-blocks}} blocks. {{$ns/sources/v0:validators}} validators are active. Registering does not make you one: GovDAO votes on the active set.
 
 These numbers come from [r/sys/params](/r/sys/params) and [r/sys/validators](/r/sys/validators/v0).")
-call kini AddClaim "$id" "Registering as a validator operator is free" "$ns/govern/v0:validator-fee" is 0 $fresh
-call kini AddClaim "$id" "A signing key can be replaced once every 600 blocks" "$ns/govern/v0:key-rotation-blocks" is 600 $fresh
+call kini AddClaim "$id" "Registering as a validator operator is free" "$ns/govern/v0:validator-fee" is 0 $slow
+call kini AddClaim "$id" "A signing key can be replaced once every 600 blocks" "$ns/govern/v0:key-rotation-blocks" is 600 $slow
 
 id=$(publish "Is the Gnome Tavern hackathon still open?" \
 "Entries need a link to a realm on mainnet before the deadline below. A deadline is the one kind of claim that needs no data: it holds until its moment, and from then on this page says so by itself. [claim 1]")

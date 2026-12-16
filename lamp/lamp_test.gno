@@ -1,6 +1,7 @@
 package lamp
 
 import (
+	"chain/runtime"
 	"strings"
 	"testing"
 	"time"
@@ -27,21 +28,15 @@ func TestOnlyTheRegistryRunsTheJob(cur realm, t *testing.T) {
 
 func TestEveryTurnReports(cur realm, t *testing.T) {
 	testing.SetRealm(testing.NewCodeRealm(registry.Path()))
-	ran := 0
 	for range turns {
 		now := turn(time.Now().Unix())
-		uassert.False(t, strings.HasPrefix(now, "pools "), now) // too heavy for the Lamplighter bot
-		if now != "govern code" {                               // the test chain has no GovDAO code
-			if err := refresh(cross(cur), job); err != nil {
-				t.Error(now, err)
-			}
-			_, _, ok := kini.Fact("gno.land/r/nym-kiniapp001/" + strings.ReplaceAll(now, " ", "/v0:"))
-			uassert.True(t, ok, now)
-			ran++
+		if err := refresh(cross(cur), job); err != nil {
+			t.Error(now, err)
 		}
+		_, height, _ := kini.Fact("gno.land/r/nym-kiniapp001/sources/v0:" + now)
+		uassert.Equal(t, runtime.ChainHeight(), height, now)
 		testing.SkipHeights(every / 5) // 5 seconds each
 	}
-	uassert.Equal(t, len(turns)-1, ran)
 }
 
 // Only the owner can stop the job and take back what is left, start it again, and
@@ -56,7 +51,7 @@ func TestOnlyTheDeployerStopsTheJob(cur realm, t *testing.T) {
 	Start(cross(cur))
 	uassert.True(t, registry.Exists(job))
 	uassert.AbortsWithMessage(t, cur, "the job is running already", func() { Start(cross(cur)) })
-	uassert.True(t, strings.Contains(Render("json"), `"running":true,"balance":0,"reward":40000,"every":10800,`))
+	uassert.True(t, strings.Contains(Render("json"), `"running":true,"balance":0,"reward":40000,"every":43200,`))
 
 	bob := testutils.TestAddress("bob")
 	OfferOwnership(cross(cur), bob)

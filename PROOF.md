@@ -1,6 +1,6 @@
 # Proof
 
-Every claim in the README that something works on chain, with the transaction that shows it. These are on the Onyx testnet (`onyx-1`). Unless it says otherwise they ran on `v5`, which is the code of mainnet `v0` except for the paths.
+Every claim in the README that something works on chain, with the transaction that shows it. These are on the Onyx testnet (`onyx-1`). Unless it says otherwise they ran on `v5`, which is the code of mainnet `v0` except for the paths and for `lamp`.
 
 Failed transactions are not kept by the index, so refusals have no hash here. Anyone can repeat them.
 
@@ -54,7 +54,7 @@ All three wallets are ours, so this shows the mechanism, not a real dispute.
 |---|---|---|
 | Lamplighter job 18 run by `g1wwry3knapmtxucw9lsq8skq6t6wv28u9mytldk`, which refreshed `wrapped-gnot` | 1892803 | `nsiuIVhaWRqKp8etgii77ef9bKlZdzrEWI42twGQxMY=` |
 
-Nobody on the Kini side sent anything. The bot skips runs that need more than about 24 million gas. The GnoSwap facts measured above that, so the lamp leaves them out since then.
+Nobody on the Kini side sent anything. The bot skips runs that need more than about 24 million gas. We measured every fact, and only two fit: registered names and wrapped GNOT, at about 20 million. Those change every day, and the lamp refreshes only them since then. `lamp/v6` on the testnet is that version.
 
 ## Three people report a number from outside the chain, and the median wins (`panel`, on `v3`)
 

@@ -61,7 +61,7 @@ export async function watch(state, net, get = read, only = []) {
   if (lamp) {
     const runs = Math.floor(lamp.balance / lamp.reward), late = Math.floor(Date.now() / 1000) - lamp.next
     if (!lamp.running) trouble.push('The job that refreshes the facts is stopped')
-    else if (runs < 8) trouble.push(`The refresh job has GNOT for ${runs} more runs, less than a day`)
+    else if (runs * lamp.every < 2 * 86400) trouble.push(`The refresh job has GNOT for ${runs} more runs, less than two days`)
     else if (late > lamp.every) trouble.push(`Nobody has run the refresh job for ${Math.floor(late / 3600)} hours since it was due`)
   }
   return { claims: now, changed, trouble }

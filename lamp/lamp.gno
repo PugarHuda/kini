@@ -3,11 +3,14 @@
 // refreshes one fact and is paid from the job's balance.
 //
 // One fact per run keeps a run cheap: the Lamplighter bot skips a run that needs
-// more than 30 million gas with its margin of a quarter, about 24 million used.
-// GnoSwap facts need more than that when run from here, measured on the testnet,
-// so they are left out; readers and Refresh keep them fresh. The clock decides
-// whose turn it is, not a counter, so a source that fails cannot hold up the
-// others.
+// more than 30 million gas with its margin of a quarter, about 24 million used. A
+// run also pays for loading every realm that this one imports, about 10 million
+// for these. That leaves the two cheap facts of sources, which are also the ones
+// that change every day. Articles trust the others for longer, and any reader can
+// refresh them.
+//
+// The clock decides whose turn it is, not a counter, so a source that fails cannot
+// hold up the others.
 package lamp
 
 import (
@@ -17,24 +20,18 @@ import (
 	"time"
 
 	"gno.land/r/g1zjumaghw5cgzhyj46eygvd452p6the6n56dppx/lamplighter/registry/v2"
-	"gno.land/r/nym-kiniapp001/govern/v0"
 	"gno.land/r/nym-kiniapp001/sources/v0"
 )
 
 const (
-	every   = 3 * 60 * 60 // seconds
-	reward  = 40000       // ugnot
+	every   = 12 * 60 * 60 // seconds
+	reward  = 40000        // ugnot
 	jobName = "Kini: refresh one fact"
 )
 
 var (
-	turns = []string{
-		"sources validators", "govern proposals", "sources registered-names", "govern t1-votes",
-		"sources wrapped-gnot", "govern t2-votes", "sources names-open", "govern t3-votes",
-		"govern t1-target", "govern names-enforced", "govern run-allowlist", "govern code",
-		"govern validator-fee", "govern key-rotation-blocks",
-	}
-	job uint64
+	turns = []string{"registered-names", "wrapped-gnot"}
+	job   uint64
 
 	// owner can stop the job and gets back what is left of its balance. It starts
 	// as the Kini wallet, the same on every network.
@@ -86,13 +83,7 @@ func refresh(cur realm, id uint64) error {
 	if cur.Previous().PkgPath() != registry.Path() || id != job {
 		return errors.New("only the registry can run this, as its own job")
 	}
-	from, name, _ := strings.Cut(turn(time.Now().Unix()), " ")
-	switch from {
-	case "sources":
-		sources.Report(cross(cur), name)
-	case "govern":
-		govern.Report(cross(cur), name)
-	}
+	sources.Report(cross(cur), turn(time.Now().Unix()))
 	return nil
 }
 
@@ -110,7 +101,7 @@ func Render(path string) string {
 	if !registry.Exists(job) {
 		return "# Kini lamp\n\nThe job is stopped, so nothing refreshes the facts on a schedule. Anyone can still refresh one by hand.\n"
 	}
-	return "# Kini lamp\n\nEvery 3 hours this job refreshes one of the " + strconv.Itoa(len(turns)) + " facts that Kini articles rely on. Anyone can run it when it is due and earn 0.04 GNOT, and anyone can add GNOT to keep it going.\n\n" +
+	return "# Kini lamp\n\nEvery 12 hours this job refreshes one of " + strconv.Itoa(len(turns)) + " facts from [sources](/r/nym-kiniapp001/sources/v0) that Kini articles rely on. Anyone can run it when it is due and earn 0.04 GNOT, and anyone can add GNOT to keep it going.\n\n" +
 		"- Turn now: **" + turn(time.Now().Unix()) + "**\n" +
 		"- Runs left: **" + strconv.FormatInt(registry.Balance(job)/reward, 10) + "**\n\n" +
 		"[Run it or fund it on Lamplighter](" + at + ":job/" + strconv.FormatUint(job, 10) + ")\n"

@@ -12,7 +12,7 @@ Kini ("now" in Indonesian) ties the claims in an article to data that gno.land r
 
 Live on the Onyx testnet since 16 December 2026. The packages for mainnet were sent the same evening; the mainnet link works once the approver of the chain has enabled them.
 
-On the testnet, `v0` to `v4` are earlier versions and `v5` is this code, the same except for the paths. Mainnet will use `v0` for this code.
+On the testnet, `v0` to `v4` are earlier versions and `v5` is this code, the same except for the paths (`lamp` is at `v6`). Mainnet will use `v0` for this code.
 
 | | Link |
 |---|---|
@@ -70,7 +70,7 @@ These realms bring facts in. Anyone can call them, and none needs a server:
 | `r/nym-kiniapp001/pools/v0` | GnoSwap: pool size, price, four fees, which code runs it |
 | `r/nym-kiniapp001/panel/v0` | Several people report a number; the median becomes the fact |
 | `r/nym-kiniapp001/witness/v0` | One person reports something, with a bond, a challenge period, and 1, 3 or 5 judges named up front |
-| `r/nym-kiniapp001/lamp/v0` | A paid job on [Lamplighter](https://gno.land/r/g1zjumaghw5cgzhyj46eygvd452p6the6n56dppx/lamplighter/registry/v2), a scheduler by another team, that refreshes one fact every 3 hours. Readers can refresh any fact themselves with one button |
+| `r/nym-kiniapp001/lamp/v0` | A paid job on [Lamplighter](https://gno.land/r/g1zjumaghw5cgzhyj46eygvd452p6the6n56dppx/lamplighter/registry/v2), a scheduler by another team, that refreshes one of two facts every 12 hours. Readers can refresh any fact themselves with one button |
 
 And these build on it:
 
