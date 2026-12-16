@@ -1,8 +1,8 @@
 // POST /api/mcp: a Model Context Protocol server, so an AI assistant can check a
 // statement against the chain before it repeats it. It only reads, and keeps no
 // sessions, so plain JSON-RPC over HTTP is enough.
-import { netNamed, plain, read, readIndex } from '../lib/chain.js'
-import { suggest } from '../lib/suggest.js'
+import { netNamed, plain, read, readFacts, readIndex } from '../lib/chain.js'
+import { suggest, TRUSTED } from '../lib/suggest.js'
 
 const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26']
 const net = { type: 'string', enum: ['main', 'onyx'], description: 'main is Gno.land mainnet, onyx is the testnet. Leave it out for the default.' }
@@ -29,7 +29,7 @@ export async function call(name, args, get = read) {
     case 'list_articles': return (await readIndex(chain, get)).articles.map(compact)
     case 'check_text':
       if (typeof args.text !== 'string' || args.text.length > 20000) throw new Error('Give a text of at most 20,000 characters')
-      return suggest(args.text, await get(chain, 'json/f'))
+      return suggest(args.text, await readFacts(chain, TRUSTED, get))
     case 'list_facts': return get(chain, 'json/f')
     case 'read_fact': return await get(chain, `json/f/${n}`) ?? 'No such fact'
     case 'read_article': {

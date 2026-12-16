@@ -5,7 +5,8 @@
 
 // What a sentence must look like to be about a fact, by the name of the fact: a
 // pattern for the sentence, and one for what follows the number. Without this,
-// any port or version number next to the right word would count.
+// any port or version number next to the right word would count. It only holds for
+// the realms in TRUSTED: anybody can report a fact with one of these names.
 const ABOUT = {
   validators: [/\bvalidator/i, /^\s*(\w+\s+){0,2}validator|^[.,;)]?\s*$/i], 'registered-names': [/\b(regist|username|nama|name)/i, /^\s*(\w+\s+){0,2}(user)?(name|nama)/i],
   'names-open': [/(?=.*\b(user)?names?\b)(?=.*\b(regist|support|claim))(?=.*\b(can|cannot|can't|anyone|anybody|not|possible|open)\b)|(?=.*\bnama\b)(?=.*daftar)(?=.*\b(bisa|boleh|belum|tidak)\b)/i],
@@ -17,6 +18,8 @@ const ABOUT = {
   'creation-fee-gns': [/\bpool\b/i, /^\s*GNS\b/], 'router-fee-bps': [/\brouter\b/i], 'withdrawal-fee-bps': [/\bwithdraw|fees? (you )?(collect|claim)/i], 'unstaking-fee-bps': [/\bunstak|\bstaking rewards?\b/i],
   'coffee-price': [/\b(coffee|kopi)\b/i], number: [/\bsandbox\b/i], uses: [/\bsandbox\b/i, /^\s*times/i],
 }
+export const TRUSTED = ['sources', 'govern', 'pools', 'cafe', 'sandbox']
+const ours = key => new RegExp(`^gno\\.land/r/nym-kiniapp001/(${TRUSTED.join('|')})/v\\d+:`).test(key)
 const DULL = new Set('a an the of in to is are be on at for and or with that this per it as by from you can yang di ke dari dan ini itu adalah'.split(' '))
 
 const nameOf = key => key.slice(key.indexOf(':') + 1)
@@ -60,11 +63,11 @@ export function holds(value, op, want) {
 // the sentence makes about them. Sentences with a number that no fact covers come
 // back without a fact.
 export function suggest(text, facts) {
-  const known = facts.filter(f => f.value !== '').map(f => ({ ...f, name: nameOf(f.key) })), out = []
+  const known = facts.filter(f => f.value !== '').map(f => ({ ...f, name: nameOf(f.key), ours: ours(f.key) })).sort((a, b) => b.ours - a.ours), out = []
   for (const sentence of sentences(text)) {
     const words = new Set(wordsOf(sentence)), numbers = numbersIn(sentence), found = []
     for (const f of known) {
-      const about = ABOUT[f.name]
+      const about = f.ours && Object.hasOwn(ABOUT, f.name) ? ABOUT[f.name] : null
       // a fact without a pattern needs every word of its name in the sentence
       if (about ? !about[0].test(sentence) : !f.name.split(/[-_.]/).every(w => words.has(w) || words.has(`${w}s`) || words.has(w.replace(/s$/, '')))) continue
       if (/^(yes|no)$/.test(f.value)) {
@@ -81,7 +84,8 @@ export function suggest(text, facts) {
         break
       }
     }
-    for (const { f, op, want } of found.slice(0, 3)) out.push({ sentence, fact: f.key, factID: f.id, now: f.value, op, want, holds: holds(f.value, op, want) })
+    const sure = found.some(x => x.f.ours) ? found.filter(x => x.f.ours) : found // ours win over strangers
+    for (const { f, op, want } of sure.slice(0, 3)) out.push({ sentence, fact: f.key, factID: f.id, now: f.value, op, want, holds: holds(f.value, op, want) })
     if (!found.length && numbers.length) out.push({ sentence })
   }
   return out

@@ -15,7 +15,7 @@ assert.deepEqual(out.map(l => l.bad), [false, true, true])
 assert.ok(!out.some(l => l.line.includes('\u001b')))
 assert.equal((await check([['a.md', 'none']], undefined, get))[0].bad, true)
 
-const facts = [{ id: 1, key: 'r:validators', value: '17' }]
+const facts = [{ id: 1, key: 'gno.land/r/nym-kiniapp001/sources/v0:validators', value: '17' }]
 assert.deepEqual(lint([['a.md', 'There are 20 validators. There are 17 validators. I ate 3 cakes today.']], facts).map(l => l.bad), [true, false, false])
 
 const chain = (status, left, balance, running = true) => async (_, path, realm) => realm === 'lamp'

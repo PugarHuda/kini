@@ -11,8 +11,8 @@
 // --net main or --net onyx chooses the chain. Exit code 1 means something is wrong.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
-import { netNamed, read, readIndex, realm } from '../web/lib/chain.js'
-import { suggest } from '../web/lib/suggest.js'
+import { netNamed, read, readFacts, readIndex, realm } from '../web/lib/chain.js'
+import { suggest, TRUSTED } from '../web/lib/suggest.js'
 import { prove, verify } from './proof.mjs'
 
 const clean = s => String(s).replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ') // text from the chain goes to a terminal
@@ -122,7 +122,7 @@ async function main([command, ...rest]) {
     const wrong = verify(p)
     return { bad: !!wrong, line: wrong ? `${name}: block ${clean(p.header?.height)}: ${wrong}` : `${name}: in block ${clean(p.header.height)} of ${clean(p.header.chain_id)} at ${clean(p.header.time)}, hash ${clean(p.blockHash)}\n  ${readable(p.tx)}` }
   })).concat({ line: 'Compare the block hashes with a source you trust, such as another node or an explorer.' }))
-  if (command === 'lint' && files.length) return say(lint(files, await read(netNamed(net), 'json/f')))
+  if (command === 'lint' && files.length) return say(lint(files, await readFacts(netNamed(net), TRUSTED)))
   console.log('Usage: kini check <files> | kini lint <files> | kini watch [--state file] [article numbers] | kini prove <article> | kini verify <files>\n       --net main or onyx chooses the chain')
   return 2
 }

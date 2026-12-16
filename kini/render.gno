@@ -561,7 +561,7 @@ Status(1, 2) returns the status as text, if you would rather decide yourself.
 
 StatusAt(article, claim, block) tells how a claim stood at an earlier block. Add ?at=block to an article to see it.
 
-Render the paths ` + "`json`" + ` (20 articles a page, then ` + "`json?page=2`" + `), ` + "`json/1`" + ` and ` + "`json/1?at=block`" + ` with vm/qrender.
+Render the paths ` + "`json`" + ` (20 articles a page, then ` + "`json?page=2`" + `), ` + "`json/1`" + `, ` + "`json/1?at=block`" + `, ` + "`json/f`" + ` and ` + "`json/f?of=gno.land/r/name/realm`" + ` with vm/qrender.
 
 ## What Kini does not do
 
@@ -816,16 +816,24 @@ func (f *fact) json() string {
 	return `"id":` + itoa(f.id) + `,"key":` + quote(f.key) + `,"value":` + quote(value) + `,"height":` + num(f.height)
 }
 
-func renderFactsJSON(w *mux.ResponseWriter, _ *mux.Request) {
-	out := ""
-	// ponytail: newest 100 only, like the index.
-	factsByID.ReverseIterateByOffset(0, 100, func(_ string, v any) bool {
+// renderFactsJSON lists the newest 100 facts or, with ?of=<realm path>, the first
+// 100 of one realm. Readers that count on certain realms should ask for those,
+// because anybody can fill the list of the newest.
+func renderFactsJSON(w *mux.ResponseWriter, req *mux.Request) {
+	out, n := "", 0
+	add := func(_ string, v any) bool {
 		if out != "" {
 			out += ","
 		}
 		out += "{" + v.(*fact).json() + "}"
-		return false
-	})
+		n++
+		return n == 100
+	}
+	if of := req.Query.Get("of"); of != "" {
+		facts.Iterate(of+":", of+";", add) // ";" comes right after ":"
+	} else {
+		factsByID.ReverseIterate("", "", add)
+	}
 	w.Write("[" + out + "]")
 }
 

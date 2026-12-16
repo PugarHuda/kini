@@ -336,8 +336,8 @@ let shown = '', shownAt = null, last = {}, timer = 0
 // route turns the address into what to read, what to show, and where the same
 // page is on gno.land.
 function route() {
-  if (location.hash === '#status') return [health, status, '']
-  if (/^#r\/[a-z0-9/_.-]+$/.test(location.hash)) return [health, data => source(data, `/r/${location.hash.slice(3)}`), '']
+  if (location.hash === '#status') return [() => health(), status, '']
+  if (/^#r\/[a-z0-9/_.-]+$/.test(location.hash)) return [() => health(`/r/${location.hash.slice(3)}`), data => source(data, `/r/${location.hash.slice(3)}`), '']
   const [, kind, id] = /^#(?:(f|by|h)(?:\/|$))?([\w]*)$/.exec(location.hash) ?? []
   if (kind === 'h' && /^\d+$/.test(id)) return [() => history(Number(id)), changes, `:a/${id}`]
   if (kind === 'f') return /^\d+$/.test(id) ? [`json/f/${id}`, fact, `:f/${id}`] : ['json/f', facts, ':f']
@@ -591,8 +591,8 @@ function bar(c, now) {
 
 // health reads what the status and realm pages need: every article in full, every
 // fact, and the job that keeps the facts fresh.
-async function health() {
-  const [index, facts, lamp] = await Promise.all([detailed(readIndex()), read('json/f'), read('json', at('lamp')).catch(() => null)])
+async function health(of = '') {
+  const [index, facts, lamp] = await Promise.all([detailed(readIndex()), read(`json/f${of && `?of=gno.land${of}`}`), read('json', at('lamp')).catch(() => null)])
   return { ...index, facts, lamp }
 }
 
@@ -633,7 +633,7 @@ function source({ articles, facts, height }, path) {
     f.height ? el('p', { className: 'meta' }, `${tr('Age in blocks:')} ${height - f.height}`) : null)))
   return [ui('h1', {}, 'One realm'), el('p', { className: 'meta' }, link(path, path), '. ', link(`${path}$source`, tr('Read its code')), '.'),
     own.length ? el('p', {}, `${tr('Facts:')} ${own.length}. ${tr('Claims that rely on it:')} ${claims.length}. ${tr('Times its data broke one:')} ${breaks}. ${tr('Age of its oldest report, in blocks:')} ${Math.max(0, ...ages)}. ${tr('Track record:')} ${record(claims, height)}.`)
-      : ui('p', {}, 'This realm is not among the newest facts.'),
+      : ui('p', {}, 'This realm has not reported anything.'),
     list, claims.length ? ui('h2', { className: 'panel' }, 'Claims that rely on it') : null,
     el('ul', { className: 'list' }, ...claims.map(c => el('li', {}, el('p', { className: 'meta' }, verdictOf(c)), el('a', { href: `#${c.article.id}` }, c.text), bar(c, height))))]
 }
@@ -718,7 +718,7 @@ function check() {
   button.onclick = async () => {
     said.textContent = tr('Reading the chain…')
     try {
-      const [{ suggest }, known] = await Promise.all([import('./lib/suggest.js'), read('json/f')])
+      const { suggest, TRUSTED } = await import('./lib/suggest.js'), known = (await Promise.all(TRUSTED.map(n => read(`json/f?of=gno.land${at(n)}`)))).flat()
       const found = suggest(text.value, known), fits = found.filter(f => f.fact)
       said.textContent = `${tr('Sentences that a fact can check:')} ${fits.length}. ${tr('With a number that no fact covers:')} ${found.length - fits.length}.`
       list.replaceChildren(...found.map(f => el('li', { className: !f.fact ? 'none' : f.holds ? 'true' : 'false' },

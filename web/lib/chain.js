@@ -11,6 +11,13 @@ export const netOf = url => netNamed(url.searchParams.get('net'))
 
 export const realm = (net, name = 'kini') => `/r/nym-kiniapp001/${name}/${net.v}`
 
+// readFacts reads the facts of the named realms of ours. The plain list of facts is
+// open to everybody, so strangers could push these off it.
+export async function readFacts(net, names, get = read) {
+  const lists = await Promise.all(names.map(n => get(net, `json/f?of=gno.land${realm(net, n)}`)))
+  return lists.flat()
+}
+
 // id returns a positive whole number from the query, or 0.
 export function id(url, name) {
   const s = url.searchParams.get(name) ?? ''

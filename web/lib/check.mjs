@@ -65,10 +65,12 @@ assert.ok(!/<img|<script/.test(embed.html))
 
 // The matcher, on sentences from real docs.
 const onChain = [
-  { id: 1, key: 'r:validators', value: '17' }, { id: 2, key: 'r:registered-names', value: '172' }, { id: 3, key: 'r:router-fee-bps', value: '15' },
-  { id: 4, key: 'r:names-open', value: 'yes' }, { id: 5, key: 'r:t1-votes', value: '3' }, { id: 6, key: 'r:run-allowlist', value: '3' },
-  { id: 7, key: 'r:creation-fee-gns', value: '100' }, { id: 8, key: 'r:t2-votes', value: '2' }, { id: 9, key: 'r:empty', value: '' }]
-const found = text => suggest(text, onChain).map(s => s.fact ? [s.fact.slice(2), s.op, s.want, s.holds] : null)
+  { id: 1, key: 'gno.land/r/nym-kiniapp001/sources/v0:validators', value: '17' }, { id: 2, key: 'gno.land/r/nym-kiniapp001/sources/v0:registered-names', value: '172' }, { id: 3, key: 'gno.land/r/nym-kiniapp001/sources/v0:router-fee-bps', value: '15' },
+  { id: 4, key: 'gno.land/r/nym-kiniapp001/sources/v0:names-open', value: 'yes' }, { id: 5, key: 'gno.land/r/nym-kiniapp001/sources/v0:t1-votes', value: '3' }, { id: 6, key: 'gno.land/r/nym-kiniapp001/sources/v0:run-allowlist', value: '3' },
+  { id: 7, key: 'gno.land/r/nym-kiniapp001/sources/v0:creation-fee-gns', value: '100' }, { id: 8, key: 'gno.land/r/nym-kiniapp001/sources/v0:t2-votes', value: '2' }, { id: 9, key: 'r:empty', value: '' },
+  // a stranger with our names, and with a name that every object has
+  { id: 10, key: 'gno.land/r/evil/x:validators', value: '999' }, { id: 11, key: 'gno.land/r/evil/x:constructor', value: '1' }, { id: 12, key: 'gno.land/r/evil/x:t1-votes', value: '9' }]
+const found = text => suggest(text, onChain).map(s => s.fact ? [s.fact.split(':')[1], s.op, s.want, s.holds] : null)
 assert.deepEqual(found('The chain is secured by at least 20 validators.'), [['validators', 'at-least', '20', false]])
 assert.deepEqual(found('More than 100 names are registered.'), [['registered-names', 'at-least', '101', true]])
 assert.deepEqual(found('A swap through the router costs a fee of 0.15%.'), [['router-fee-bps', 'is', '15', true]])
@@ -79,6 +81,7 @@ assert.deepEqual(found('Learn about applications that can be deployed under your
 assert.deepEqual(found('Creating a pool costs 100 GNS as a fee.'), [['creation-fee-gns', 'is', '100', true]])
 assert.deepEqual(found('Run gnokey maketx run with the remote 127.0.0.1:26657 and 3 retries.'), [null])
 assert.deepEqual(found('T1 members get 5 invitation points.'), [null])
+assert.deepEqual(found('The constructor takes 1 argument here.'), [['constructor', 'is', '1', true]])
 assert.deepEqual(found('We had 42 pancakes for breakfast.'), [null])
 assert.deepEqual(found('A quiet sentence about the weather.'), [])
 assert.deepEqual(sentences('# Title here\n\nOne is here. Two is here.\n```\ncode 5\n```'), ['Title here', 'One is here.', 'Two is here.'])

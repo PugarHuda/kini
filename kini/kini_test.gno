@@ -708,6 +708,23 @@ func TestFencesDoNotHideABrokenClaim(cur realm, t *testing.T) {
 	uassert.Equal(t, 4, strings.Count(page, "[!CAUTION]"))
 }
 
+// A stranger who reports many facts cannot hide those of another realm.
+func TestFactsOfOneRealm(cur realm, t *testing.T) {
+	testing.SetRealm(testing.NewCodeRealm("gno.land/r/test/few"))
+	Record(cross(cur), "one", "1")
+	Record(cross(cur), "two", "2")
+	testing.SetRealm(testing.NewCodeRealm("gno.land/r/test/few2"))
+	for i := 0; i < 120; i++ {
+		Record(cross(cur), "n"+itoa(i), "x")
+	}
+	hasNot(t, Render("json/f"), "gno.land/r/test/few:one")
+	uassert.Equal(t, 100, strings.Count(Render("json/f"), `"key"`))
+	got := Render("json/f?of=gno.land/r/test/few")
+	uassert.Equal(t, 2, strings.Count(got, `"key"`))
+	has(t, got, `"gno.land/r/test/few:two","value":"2"`)
+	uassert.Equal(t, "[]", Render("json/f?of=gno.land/r/test/none"))
+}
+
 // The worst articles somebody could write, for the tests below. A node answers a
 // question with at most 3 billion gas. Run "gno test -v" and look at what they
 // use: 1.6 billion at most on 16 December 2026, without reads from the store.
