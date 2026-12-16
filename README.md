@@ -12,19 +12,19 @@ Kini ("now" in Indonesian) ties the claims in an article to data that gno.land r
 
 Live on the Onyx testnet since 16 December 2026. The mainnet link starts working after the mainnet deployment.
 
-On the testnet, `v0` is the first version and `v1` is this code. Mainnet will use `v0` for this code.
+On the testnet, `v0` and `v1` are earlier versions and `v2` is this code. Mainnet will use `v0` for this code.
 
 | | Link |
 |---|---|
 | Live reader | https://kini-live.vercel.app |
-| App (testnet) | https://onyx.testnets.gno.land/r/nym-kiniapp001/kini/v1 |
-| Demo shop | https://onyx.testnets.gno.land/r/nym-kiniapp001/cafe/v1 |
+| App (testnet) | https://onyx.testnets.gno.land/r/nym-kiniapp001/kini/v2 |
+| Demo shop | https://onyx.testnets.gno.land/r/nym-kiniapp001/cafe/v2 |
 | Feed of changes | https://kini-live.vercel.app/api/feed |
 | App (mainnet) | https://gno.land/r/nym-kiniapp001/kini/v0 |
 
 **In two minutes, with no wallet:** open the app, pick an article, then open a fact to see its history and the source code of the realm that reported it.
 
-**With a wallet:** open the demo shop, choose "Raise it to 30000", and reload the article about coffee. Then try to order in the [office](https://onyx.testnets.gno.land/r/nym-kiniapp001/office/v1): it refuses, because its own document is no longer true. The live reader has buttons for both.
+**With a wallet:** open the demo shop, choose "Raise it to 30000", and reload the article about coffee. Then try to order in the [office](https://onyx.testnets.gno.land/r/nym-kiniapp001/office/v2): it refuses, because its own document is no longer true. The live reader has buttons for both.
 
 ## How it works
 
@@ -48,7 +48,7 @@ On the testnet, `v0` is the first version and `v1` is this code. Mainnet will us
 | `r/nym-kiniapp001/kini/v0` | Facts, articles and pages |
 | `r/nym-kiniapp001/sources/v0` | Reports facts for realms that do not know Kini: validators, registered names, whether names are open, wrapped GNOT |
 | `r/nym-kiniapp001/pools/v0` | Reports GnoSwap facts: pool size, fees, and which version of the code runs |
-| `r/nym-kiniapp001/lamp/v0` | Refreshes both once a day through [Lamplighter](https://gno.land/r/g1zjumaghw5cgzhyj46eygvd452p6the6n56dppx/lamplighter/registry/v2), a scheduler by another team |
+| `r/nym-kiniapp001/lamp/v0` | Posts a paid daily job that refreshes both, on [Lamplighter](https://gno.land/r/g1zjumaghw5cgzhyj46eygvd452p6the6n56dppx/lamplighter/registry/v2), a scheduler by another team |
 | `r/nym-kiniapp001/cafe/v0` | The demo shop |
 | `r/nym-kiniapp001/office/v0` | Publishes its terms as an article and refuses orders when they stop being true |
 | `r/nym-kiniapp001/notes/v0` | Reader notes, shown only when people who disagree elsewhere both find them useful |

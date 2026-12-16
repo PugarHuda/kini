@@ -1,7 +1,7 @@
 // Reads Kini through a public node. Used by the badge and the feed.
 const NETS = {
   main: { v: 'v0', rpc: 'https://rpc.gno.land', web: 'https://gno.land' },
-  onyx: { v: 'v1', rpc: 'https://rpc.onyx.testnets.gno.land', web: 'https://onyx.testnets.gno.land' },
+  onyx: { v: 'v2', rpc: 'https://rpc.onyx.testnets.gno.land', web: 'https://onyx.testnets.gno.land' },
 }
 const DEFAULT_NET = 'onyx' // switch to main once the realms are live there
 
