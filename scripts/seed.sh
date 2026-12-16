@@ -2,26 +2,77 @@
 # Publishes the first articles. Run once, after the realms are live.
 #   KEY=<key name> CHAIN=<chain id> REMOTE=<rpc url> scripts/seed.sh
 # Extra gnokey flags, such as -home, can go in GNOKEY_FLAGS.
-# If it stops half way, do not run it again: that would publish everything twice.
-# Look at what is on chain, because a call that timed out may still have gone
-# through, and run only the lines that are left.
+# It writes down every call that went through in $STATE. If it stops half way, run
+# it again with the same STATE: it goes on where it stopped and publishes nothing
+# twice. A node that answers with a timeout may have passed the call on, so the
+# number of transactions of the account decides whether it did.
 set -euo pipefail
 : "${KEY:?}" "${CHAIN:?}" "${REMOTE:?}"
 gnokey=${GNOKEY:-gnokey}
 ns=gno.land/r/nym-kiniapp001
 payee=${PAYEE:-g15qvlxrwtsh86nwj5rwzdyyqlaxnkcewnujlzlx} # of the demo grant: the Kini wallet itself
+sender=${SENDER:-$payee}
+state=${STATE:-seed-$CHAIN.state}
+touch "$state"
+echo 0 > "$state.at" # calls so far in this run, in a file because $(...) is a subshell
+
+show() { "$gnokey" query vm/qrender -data "$1" -remote "$REMOTE"; }
+sent() { # transactions of the account so far
+  local n
+  for _ in 1 2 3 4 5; do
+    n=$("$gnokey" query "auth/accounts/$sender" -remote "$REMOTE" 2> /dev/null | sed -n 's/.*"sequence": "\([0-9]*\)".*/\1/p') || true
+    [ -n "$n" ] && { echo "$n"; return; }
+    sleep 5
+  done
+  echo "the node does not answer" >&2
+  return 1
+}
 
 gas=30 # thousands of ugnot per call: the whole fee is charged, used or not
-call() { # realm function [args...]
-  local realm=$1 func=$2 args=() a
+call() { # realm function [args...]; prints what the function returned
+  local realm=$1 func=$2 args=() a at before out try
   shift 2
+  at=$(($(cat "$state.at") + 1))
+  echo "$at" > "$state.at"
+  if grep -q "^$at " "$state"; then # done in an earlier run
+    sed -n "s/^$at //p" "$state"
+    return
+  fi
   for a in "$@"; do args+=(-args "$a"); done
-  # shellcheck disable=SC2086
-  "$gnokey" maketx call -pkgpath "$ns/$realm/v0" -func "$func" "${args[@]}" \
-    -gas-fee "${gas}000ugnot" -gas-wanted "$((gas * 8 / 10))000000" -max-deposit 3000000ugnot ${SEND:+-send "$SEND"} \
-    -chainid "$CHAIN" -remote "$REMOTE" ${GNOKEY_FLAGS:-} "$KEY"
+  echo "$at: $realm.$func" >&2
+  before=$(sent)
+  for try in 1 2 3; do
+    # shellcheck disable=SC2086
+    if out=$("$gnokey" maketx call -pkgpath "$ns/$realm/v0" -func "$func" "${args[@]}" \
+      -gas-fee "${gas}000ugnot" -gas-wanted "$((gas * 8 / 10))000000" -max-deposit 3000000ugnot ${SEND:+-send "$SEND"} \
+      -chainid "$CHAIN" -remote "$REMOTE" ${GNOKEY_FLAGS:-} "$KEY" 2>&1); then
+      out=$(sed -n 's/^(\(.*\) int)$/\1/p' <<< "$out")
+      echo "$at $out" >> "$state"
+      echo "$out"
+      return
+    fi
+    if ! grep -qi "timeout\|timed out\|EOF\|connection" <<< "$out"; then
+      echo "$out" >&2
+      return 1
+    fi
+    echo "no answer, looking whether it went through" >&2
+    for _ in $(seq 1 12); do
+      sleep 5
+      if [ "$(sent)" -gt "$before" ]; then
+        # what it returned is lost, so look up the number of the newest article
+        out=""
+        [ "$func" = Publish ] && out=$(show "$ns/kini/v0:json" | grep -o '"articles":\[{"id":[0-9]*' | grep -o '[0-9]*$')
+        [ "$func" = Define ] && out=$(show "$ns/derive/v0:" | sed -n 's/^### \([0-9]*\)\. .*/\1/p' | head -1)
+        echo "$at $out" >> "$state"
+        echo "$out"
+        return
+      fi
+    done
+  done
+  echo "gave up on $realm.$func; run this again later with STATE=$state" >&2
+  return 1
 }
-publish() { call kini Publish "$@" | tee /dev/stderr | sed -n 's/^(\([0-9]*\) int)$/\1/p'; }
+publish() { call kini Publish "$@"; }
 
 fresh=150000 # blocks, several days: these numbers move slowly
 slow=400000  # for GnoSwap fees, which change rarely and are too heavy for the lamp
@@ -41,7 +92,7 @@ Open the [cafe](/r/nym-kiniapp001/cafe/v0), change the price, and come back. Nob
 call kini AddClaim "$id" "A coffee costs 25000" "$ns/cafe/v0:coffee-price" is 25000 0
 call kini AddClaim "$id" "You can always get a coffee for 50000 or less" "$ns/cafe/v0:coffee-price" at-most 50000 0
 # The office published its own terms when it was deployed. Rest a conclusion on them.
-terms=$("$gnokey" query vm/qrender -data "$ns/office/v0:" -remote "$REMOTE" | sed -n 's#.*kini/v0:a/\([0-9]*\)).*#\1#p')
+terms=$(show "$ns/office/v0:" | sed -n 's#.*kini/v0:a/\([0-9]*\)).*#\1#p')
 call kini AddConclusion "$id" "The office keeps buying its coffee here" "$terms.1"
 
 busy="How busy is this chain?"
@@ -143,7 +194,7 @@ id=$(publish "Is the Gnome Tavern hackathon still open?" \
 call kini AddDeadline "$id" "Mainnet links can still be added to an entry" 2026-12-18T01:00:00Z
 
 [ "$CHAIN" = dev ] && exit 0
-share=$(call derive Define "Wrapped GNOT that sits in the main GnoSwap pool, in percent" "$ns/pools/v0:gnot-in-gns-pool" percent-of "$ns/sources/v0:wrapped-gnot" $slow | sed -n 's/^(\([0-9]*\) int)$/\1/p')
+share=$(call derive Define "Wrapped GNOT that sits in the main GnoSwap pool, in percent" "$ns/pools/v0:gnot-in-gns-pool" percent-of "$ns/sources/v0:wrapped-gnot" $slow)
 call derive Report "$share"
 id=$(publish "How much of the wrapped GNOT sits in GnoSwap?" \
 "**{{$ns/derive/v0:d-$share}}%** of all wrapped GNOT is in the GNOT and GNS pool of GnoSwap: {{$ns/pools/v0:gnot-in-gns-pool}} of {{$ns/sources/v0:wrapped-gnot}} GNOT.
