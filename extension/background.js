@@ -5,7 +5,7 @@ const NETS = {
   onyx: { v: 'v5', rpc: 'https://rpc.onyx.testnets.gno.land', site: 'https://kini-live.vercel.app/?net=onyx' },
 }
 
-const TRUSTED = ['sources', 'govern', 'pools', 'cafe', 'sandbox'] // our own realms: anybody can report facts with their names
+const TRUSTED = ['sources', 'govern', 'pools', 'cafe'] // our own realms: anybody can report facts with their names
 
 async function read(net, path) {
   const data = '0x' + [...new TextEncoder().encode(`gno.land/r/nym-kiniapp001/kini/${net.v}:${path}`)].map(b => b.toString(16).padStart(2, '0')).join('')

@@ -88,6 +88,8 @@ assert.deepEqual(sentences('# Title here\n\nOne is here. Two is here.\n```\ncode
 const start = performance.now()
 for (const evil of ['[', '[a](', '`', '```', '1,111', '!\n']) sentences(evil.repeat(50000 / evil.length))
 assert.ok(performance.now() - start < 2000, 'a hostile text takes too long')
+assert.deepEqual(sentences('# One title\nUsernames are not\ncurrently supported.\n- First item\n  goes on\n- Second item'), ['One title', 'Usernames are not currently supported.', 'First item goes on', 'Second item'])
+assert.deepEqual(found('Username-based namespaces are not\ncurrently supported but are planned.'), [['names-open', 'is', 'no', false]])
 assert.ok(holds('1.50', 'is', '1.5') && !holds('', 'is', '0') && holds('yes', 'is', 'yes'))
 const pages = { json: { articles: [3], more: true }, 'json?page=2': { articles: [2], more: true }, 'json?page=3': { articles: [1], more: false } }
 assert.deepEqual((await readIndex(null, async (_, path) => structuredClone(pages[path]))).articles, [3, 2, 1])

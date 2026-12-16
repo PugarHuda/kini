@@ -8,17 +8,17 @@
 // any port or version number next to the right word would count. It only holds for
 // the realms in TRUSTED: anybody can report a fact with one of these names.
 const ABOUT = {
-  validators: [/\bvalidator/i, /^\s*(\w+\s+){0,2}validator|^[.,;)]?\s*$/i], 'registered-names': [/\b(regist|username|nama|name)/i, /^\s*(\w+\s+){0,2}(user)?(name|nama)/i],
-  'names-open': [/(?=.*\b(user)?names?\b)(?=.*\b(regist|support|claim))(?=.*\b(can|cannot|can't|anyone|anybody|not|possible|open)\b)|(?=.*\bnama\b)(?=.*daftar)(?=.*\b(bisa|boleh|belum|tidak)\b)/i],
+  validators: [/\bvalidator/i, /^\s*(\w+\s+){0,2}validator|^[.,;)]?\s*$/i], 'registered-names': [/\b(regist\w*|terdaftar)\b/i, /^\s*(\w+\s+){0,2}(user)?(name|nama)/i],
+  'names-open': [/^(?!.*registration system)(?=.*\b(user)?names?\b)(?=.*\b(regist|support|claim))(?=.*\b(can|cannot|can't|anyone|anybody|not|possible|open)\b)|(?=.*\bnama\b)(?=.*daftar)(?=.*\b(bisa|boleh|belum|tidak)\b)/i],
   'names-enforced': [/\b(only|hanya)\b.*\b(holder|owner|pemilik)\b.*\b(namespace|under|nama|name)\b/i],
-  'wrapped-gnot': [/(?=.*(\bwrap|wugnot))(?=.*\b(supply|total|is wrapped|are wrapped|in all)\b)/i, /^\s*(\w+\s+)?w?u?gnot/i], proposals: [/\bgovdao\b|\bproposal/i, /^\s*(\w+\s+)?proposal/i],
+  'wrapped-gnot': [/(?=.*(\bwrap|wugnot))(?=.*\b(supply|total|is wrapped|are wrapped|in all)\b)/i, /^\s*(\w+\s+)?w?u?gnot/i], proposals: [/\bgovdao\b.*\b(received|so far|in total|menerima)\b/i, /^\s*(\w+\s+)?proposal/i],
   't1-votes': [/\bT1\b/, /^\s*(vote|suara)/i], 't2-votes': [/\bT2\b/, /^\s*(vote|suara)/i], 't3-votes': [/\bT3\b/, /^\s*(vote|suara)/i],
   't1-target': [/\bT1\b.*\b(target|minimum)|\b(target|minimum)\b.*\bT1\b/i, /^\s*(T1\s+)?members/i],
   'run-allowlist': [/\bmaketx run\b|\ballowlist\b/i, /^\s*(\w+\s+)?address/i], 'validator-fee': [/\bvalidator|\bvaloper/i, /^\s*u?gnot/i], 'key-rotation-blocks': [/\bkey\b/i, /^\s*block/i],
   'creation-fee-gns': [/\bpool\b/i, /^\s*GNS\b/], 'router-fee-bps': [/\brouter\b/i], 'withdrawal-fee-bps': [/\bwithdraw|fees? (you )?(collect|claim)/i], 'unstaking-fee-bps': [/\bunstak|\bstaking rewards?\b/i],
-  'coffee-price': [/\b(coffee|kopi)\b/i], number: [/\bsandbox\b/i], uses: [/\bsandbox\b/i, /^\s*times/i],
+  'coffee-price': [/\b(coffee|kopi)\b.*\b(costs?|seharga)\b/i],
 }
-export const TRUSTED = ['sources', 'govern', 'pools', 'cafe', 'sandbox']
+export const TRUSTED = ['sources', 'govern', 'pools', 'cafe']
 const ours = key => new RegExp(`^gno\\.land/r/nym-kiniapp001/(${TRUSTED.join('|')})/v\\d+:`).test(key)
 const DULL = new Set('a an the of in to is are be on at for and or with that this per it as by from you can yang di ke dari dan ini itu adalah'.split(' '))
 
@@ -27,8 +27,22 @@ const wordsOf = text => (text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).filt
 
 // The patterns are bounded, so that no text can make them slow.
 export function sentences(text) {
-  return text.replace(/```[\s\S]*?```/g, ' ').replace(/`([^`\n]{0,300})`/g, '$1').replace(/\[([^[\]\n]{0,300})\]\([^()\s]{0,500}\)/g, '$1')
+  return unwrap(text.replace(/```[\s\S]*?```/g, '\n\n')).replace(/`([^`\n]{0,300})`/g, '$1').replace(/\[([^[\]\n]{0,300})\]\([^()\s]{0,500}\)/g, '$1')
     .split(/(?<=[.!?])\s+(?=[\p{Lu}\p{N}"“])|\n+/u).map(s => s.replace(/^[\s#>*\-|]+/, '').trim()).filter(s => s.length > 8 && s.length <= 600)
+}
+
+// unwrap joins the lines of a paragraph, because docs often break lines in the
+// middle of a sentence. Headings, lists, quotes and tables keep their lines.
+function unwrap(text) {
+  const out = []
+  let open = false // the last line can go on
+  for (const line of text.split('\n')) {
+    const own = /^\s*([#>|]|[-*+]\s|\d+[.)]\s)/.test(line)
+    if (open && !own && line.trim()) out.push(' ', line.trim())
+    else out.push('\n', line)
+    open = line.trim() !== '' && !/^\s*[#|]/.test(line)
+  }
+  return out.join('')
 }
 
 const NUMBER = /(?<![\w.{/-])(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(?:\s?(%|percent\b|persen\b))?(?![\w}/-]|\.\d)/g

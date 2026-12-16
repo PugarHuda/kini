@@ -7,8 +7,8 @@
   if (!got || got.error) return
   const { suggest } = await import(chrome.runtime.getURL('suggest.js'))
   let fits = 0, not = 0
-  for (const e of (document.querySelector('main, article') ?? document.body).querySelectorAll('p, li, td')) {
-    if (e.querySelector('p, li') || e.textContent.length > 3000) continue
+  for (const e of (document.querySelector('main, article') ?? document.body).querySelectorAll('p, li, td, dd, blockquote, div')) {
+    if (e.querySelector('p, li, div, ul, ol, table, pre, h1, h2, h3') || e.textContent.length > 3000) continue // the innermost block only
     for (const s of suggest(e.textContent, got.facts)) {
       if (!s.fact) continue
       s.holds ? fits++ : not++
