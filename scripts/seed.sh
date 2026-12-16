@@ -13,7 +13,7 @@ call() { # realm function [args...]
   for a in "$@"; do args+=(-args "$a"); done
   # shellcheck disable=SC2086
   "$gnokey" maketx call -pkgpath "$ns/$realm/v0" -func "$func" "${args[@]}" \
-    -gas-fee 60000ugnot -gas-wanted 50000000 -max-deposit 3000000ugnot \
+    -gas-fee 80000ugnot -gas-wanted 80000000 -max-deposit 3000000ugnot \
     -chainid "$CHAIN" -remote "$REMOTE" ${GNOKEY_FLAGS:-} "$KEY"
 }
 publish() { call kini Publish "$@" | tee /dev/stderr | sed -n 's/^(\([0-9]*\) int)$/\1/p'; }

@@ -103,7 +103,7 @@ func (a *article) lastChange() int64 {
 	out := int64(0)
 	for _, s := range a.claims {
 		for _, f := range []*fact{s.fact, s.other} {
-			if f != nil && len(f.history) > 1 && f.last().height > out {
+			if f != nil && len(f.history()) > 1 && f.last().height > out {
 				out = f.last().height
 			}
 		}
@@ -297,12 +297,13 @@ func renderFact(w *mux.ResponseWriter, req *mux.Request) {
 	w.Write("Reported by [" + sanitize.InlineText(source) + "](" + path + "). Kini proves which realm said this, not that it is right: [read its code](" + path + "$source).\n\n")
 
 	w.Write("## Changes\n\n```mermaid\ntimeline\n")
-	for _, c := range f.history {
+	history := f.history()
+	for _, c := range history {
 		w.Write("block " + num(c.height) + " : " + label(c.value) + "\n")
 	}
 	w.Write("```\n\n")
-	for i := len(f.history) - 1; i >= 0; i-- {
-		if c := f.history[i]; c.note != "" {
+	for i := len(history) - 1; i >= 0; i-- {
+		if c := history[i]; c.note != "" {
 			w.Write("- Block " + num(c.height) + ", " + bold(c.value) + reason(c.note) + "\n")
 		}
 	}
@@ -422,13 +423,12 @@ func (f *fact) link() string {
 	return "[" + sanitize.InlineText(name) + "](" + home + ":f/" + itoa(f.id) + ")"
 }
 
-func (f *fact) last() change { return f.history[len(f.history)-1] }
-
 func (f *fact) previous() string {
-	if len(f.history) < 2 {
+	history := f.history()
+	if len(history) < 2 {
 		return "nothing"
 	}
-	return f.history[len(f.history)-2].value
+	return history[len(history)-2].value
 }
 
 func articleFrom(w *mux.ResponseWriter, req *mux.Request) *article {

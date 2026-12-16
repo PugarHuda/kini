@@ -33,7 +33,6 @@ func hasNot(t *testing.T, text, bad string) {
 	}
 }
 
-
 func TestClaimFollowsTheFact(cur realm, t *testing.T) {
 	testing.SetRealm(testing.NewUserRealm(alice))
 	id := Publish(cross(cur), "Menu", "Some text.")
@@ -105,7 +104,8 @@ func TestHistoryIsBounded(cur realm, t *testing.T) {
 		Record(cross(cur), "n", itoa(i))
 	}
 	f := facts.Get("gno.land/r/test/busy:n").(*fact)
-	uassert.Equal(t, maxHistory, len(f.history))
+	uassert.Equal(t, maxHistory, len(f.history()))
+	uassert.Equal(t, itoa(5), f.history()[0].value) // the oldest went first
 	uassert.Equal(t, itoa(maxHistory+4), f.value())
 	uassert.Equal(t, itoa(maxHistory+3), f.previous())
 }

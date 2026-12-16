@@ -11,6 +11,7 @@ package kini
 import (
 	"chain"
 	"chain/runtime"
+	"strconv"
 	"strings"
 	"time"
 
@@ -38,9 +39,9 @@ const (
 // the first report if a claim already refers to it.
 type fact struct {
 	id      int
-	key     string   // "<realm path>:<name>"
-	height  int64    // last report, even if the value stayed the same
-	history []change // oldest first; the last one is the current value
+	key     string    // "<realm path>:<name>"
+	height  int64     // last report, even if the value stayed the same
+	log     string    // the changes, oldest first; see change.line
 	citedBy []premise // the claims that use it
 }
 
@@ -48,6 +49,17 @@ type change struct {
 	value  string
 	note   string // why, in the words of the realm that reported it
 	height int64
+}
+
+// line is how a change is kept in fact.log. One string per fact makes a change
+// cost about 20 bytes of storage instead of 500. Values and notes cannot hold
+// control characters, so the separators are safe.
+func (c change) line() string { return num(c.height) + "\t" + c.value + "\t" + c.note }
+
+func parseChange(line string) change {
+	p := strings.Split(line, "\t")
+	height, _ := strconv.ParseInt(p[0], 10, 64)
+	return change{p[1], p[2], height}
 }
 
 // statement is a claim about a fact, a deadline (until is set) or a conclusion
@@ -121,10 +133,14 @@ func RecordWithNote(cur realm, name, value, note string) bool {
 	if known && f.value() == value {
 		return true
 	}
-	f.history = append(f.history, change{value, note, f.height})
-	if len(f.history) > maxHistory {
-		f.history = append([]change{}, f.history[len(f.history)-maxHistory:]...)
+	line := change{value, note, f.height}.line()
+	if known {
+		line = f.log + "\n" + line
 	}
+	if strings.Count(line, "\n") == maxHistory {
+		line = line[strings.Index(line, "\n")+1:]
+	}
+	f.log = line
 	if known && len(f.citedBy) > 0 {
 		remember(f.id)
 	}
@@ -430,15 +446,32 @@ func factFor(key string) *fact {
 	return f
 }
 
-func (f *fact) reported() bool { return len(f.history) > 0 }
+func (f *fact) reported() bool { return f.log != "" }
 
-func (f *fact) value() string { return f.history[len(f.history)-1].value }
+func (f *fact) last() change { return parseChange(f.log[strings.LastIndex(f.log, "\n")+1:]) }
+
+func (f *fact) value() string { return f.last().value }
+
+// history returns the changes, oldest first.
+func (f *fact) history() []change {
+	out := []change{}
+	if f.reported() {
+		for _, line := range strings.Split(f.log, "\n") {
+			out = append(out, parseChange(line))
+		}
+	}
+	return out
+}
 
 // valueAt returns the value at a block or, for 0, now.
 func (f *fact) valueAt(at int64) (string, bool) {
-	for i := len(f.history) - 1; i >= 0; i-- {
-		if at == 0 || f.history[i].height <= at {
-			return f.history[i].value, true
+	if at == 0 && f.reported() {
+		return f.value(), true
+	}
+	history := f.history()
+	for i := len(history) - 1; i >= 0; i-- {
+		if history[i].height <= at {
+			return history[i].value, true
 		}
 	}
 	return "", false
