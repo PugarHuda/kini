@@ -185,6 +185,93 @@ func TestJSON(cur realm, t *testing.T) {
 	uassert.Equal(t, "null", Render("json/999999"))
 }
 
+func TestConclusionFollowsItsPremises(cur realm, t *testing.T) {
+	testing.SetRealm(testing.NewUserRealm(alice))
+	base := Publish(cross(cur), "Prices", "Some text.")
+	cheap := AddClaim(cross(cur), base, "Coffee is cheap", shop+":c1", "at-most", "100", 0)
+	open := AddClaim(cross(cur), base, "The shop is open", shop+":c2", "is", "yes", 10)
+
+	testing.SetRealm(testing.NewUserRealm(bob)) // anyone can build on anyone's claims
+	id := Publish(cross(cur), "Advice", "Some text.")
+	meet := AddConclusion(cross(cur), id, "Meet at the shop", itoa(base)+"."+itoa(cheap)+", "+itoa(base)+"."+itoa(open))
+	tell := AddConclusion(cross(cur), id, "Tell the others", itoa(id)+"."+itoa(meet))
+	uassert.Equal(t, "NO DATA", Status(id, meet))
+
+	testing.SetRealm(testing.NewCodeRealm(shop))
+	Record(cross(cur), "c1", "50")
+	Record(cross(cur), "c2", "yes")
+	uassert.Equal(t, "TRUE", Status(id, meet))
+	uassert.Equal(t, "TRUE", Status(id, tell))
+
+	testing.SkipHeights(11)
+	uassert.Equal(t, "STALE", Status(id, meet))
+	uassert.Equal(t, "STALE", Status(id, tell))
+
+	Record(cross(cur), "c1", "500") // a broken premise outweighs a stale one
+	uassert.Equal(t, "UNSUPPORTED", Status(id, meet))
+	uassert.Equal(t, "UNSUPPORTED", Status(id, tell))
+	page := Render("a/" + itoa(id))
+	has(t, page, "[!CAUTION] UNSUPPORTED: Meet at the shop")
+	has(t, page, "NO LONGER TRUE: [Coffee is cheap]")
+	has(t, page, "**2 unsupported**")
+	got := Render("json/" + itoa(id))
+	has(t, got, `"status":"UNSUPPORTED"`)
+	has(t, got, `"restsOn":[{"article":`+itoa(base)+`,"n":`+itoa(cheap)+`,"text":"Coffee is cheap","status":"NO LONGER TRUE"}`)
+}
+
+func TestRemovedPremiseNoLongerSupports(cur realm, t *testing.T) {
+	testing.SetRealm(testing.NewCodeRealm(shop))
+	Record(cross(cur), "r1", "1")
+	testing.SetRealm(testing.NewUserRealm(alice))
+	id := Publish(cross(cur), "Gone", "Some text.")
+	n := AddClaim(cross(cur), id, "one", shop+":r1", "is", "1", 0)
+	c := AddConclusion(cross(cur), id, "so", itoa(id)+"."+itoa(n))
+	uassert.Equal(t, "TRUE", Status(id, c))
+	RemoveClaim(cross(cur), id, n)
+	uassert.Equal(t, "UNSUPPORTED", Status(id, c))
+	has(t, Render("a/"+itoa(id)), "removed by its author")
+	RemoveClaim(cross(cur), id, c) // a conclusion has no fact to uncite
+	uassert.Equal(t, "", Status(id, c))
+}
+
+func TestAddConclusionRefusesBadInput(cur realm, t *testing.T) {
+	testing.SetRealm(testing.NewUserRealm(alice))
+	id := Publish(cross(cur), "Bad", "Some text.")
+	n := AddClaim(cross(cur), id, "one", shop+":b1", "is", "1", 0)
+	ref := itoa(id) + "." + itoa(n)
+	add := func(restsOn string) func() {
+		return func() { AddConclusion(cross(cur), id, "so", restsOn) }
+	}
+	const shape = `restsOn must list claims as article.claim, like "1.2, 3.1"`
+	for _, bad := range []string{"", "1", "x.y", ref + ",", "1.2.3"} {
+		uassert.AbortsWithMessage(t, cur, shape, add(bad))
+	}
+	uassert.AbortsWithMessage(t, cur, "no such claim: "+itoa(id)+".2", add(itoa(id)+".2")) // itself
+	uassert.AbortsWithMessage(t, cur, "a claim is listed twice: "+ref, add(ref+","+ref))
+	testing.SetRealm(testing.NewUserRealm(bob))
+	uassert.AbortsWithMessage(t, cur, "only the author can change this article", add(ref))
+}
+
+// Without a limit, conclusions on conclusions would double the work per level.
+func TestConclusionWorkIsBounded(cur realm, t *testing.T) {
+	testing.SetRealm(testing.NewUserRealm(alice))
+	id := Publish(cross(cur), "Deep", "Some text.")
+	prev := AddClaim(cross(cur), id, "base", shop+":deep", "is", "1", 0)
+	for i := 1; i < maxWeight; i++ {
+		prev = AddConclusion(cross(cur), id, "next", itoa(id)+"."+itoa(prev))
+	}
+	uassert.AbortsWithMessage(t, cur, "a conclusion can rest on at most 10 claims, counting what those rest on",
+		func() { AddConclusion(cross(cur), id, "too deep", itoa(id)+"."+itoa(prev)) })
+}
+
+func TestPublishWithClaim(cur realm, t *testing.T) {
+	testing.SetRealm(testing.NewUserRealm(alice))
+	id := PublishWithClaim(cross(cur), "One step", "Some text.", "c", shop+":once", "is", "1", 0)
+	uassert.Equal(t, "NO DATA", Status(id, 1))
+	uassert.Equal(t, alice, getArticle(id).author)
+	has(t, Render("new"), `exec="PublishWithClaim"`)
+}
+
 func TestPagesDoNotPanic(cur realm, t *testing.T) {
 	urequire.NotPanics(t, cur, func() {
 		for _, p := range []string{"", "?page=99", "?page=-1", "a/0", "a/x", "a/999", "a/1/edit", "f", "f/0", "f/1", "new", "docs", "nope", "a/"} {

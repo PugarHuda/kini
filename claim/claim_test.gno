@@ -61,3 +61,21 @@ func TestCompare(t *testing.T) {
 		}
 	}
 }
+
+func TestConclude(t *testing.T) {
+	for _, c := range []struct {
+		premises []Status
+		want     Status
+	}{
+		{nil, NoData},
+		{[]Status{True, True}, True},
+		{[]Status{True, Stale}, Stale},
+		{[]Status{Stale, NoData, True}, NoData},
+		{[]Status{NoData, Stale, False}, Unsupported},
+		{[]Status{True, Unsupported}, Unsupported},
+	} {
+		if got := Conclude(c.premises...); got != c.want {
+			t.Errorf("Conclude(%v) = %v, want %v", c.premises, got, c.want)
+		}
+	}
+}

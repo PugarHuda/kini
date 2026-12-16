@@ -75,16 +75,29 @@ func renderArticle(w *mux.ResponseWriter, req *mux.Request) {
 		w.Write("## Claims\n\n")
 	}
 	for _, s := range a.claims {
-		w.Write(s.render())
+		w.Write(s.render(a.id))
 	}
 	w.Write("---\n\n" + button("Edit", home+":a/"+itoa(a.id)+"/edit", "outline") + button("All articles", home, "outline") + "\n")
 }
 
-func (s statement) render() string {
+func (s statement) render(id int) string {
 	st := s.status()
-	kind := map[claim.Status]string{claim.True: "SUCCESS", claim.False: "CAUTION", claim.Stale: "WARNING", claim.NoData: "NOTE"}[st]
+	kind := map[claim.Status]string{claim.True: "SUCCESS", claim.False: "CAUTION", claim.Unsupported: "CAUTION", claim.Stale: "WARNING", claim.NoData: "NOTE"}[st]
 	out := "> [!" + kind + "] " + st.String() + ": " + sanitize.InlineText(s.text) + "\n"
-	out += "> Holds while " + s.fact.link() + " is " + opWords[s.op] + bold(s.want) + ".\n>\n"
+	number := premise{id, s.n}.String()
+	if s.fact == nil {
+		out += "> Conclusion " + number + ". Holds while all of these are true:\n>\n"
+		for _, p := range s.restsOn {
+			base, ok := p.find()
+			if !ok {
+				out += "> - Claim " + p.String() + ", removed by its author\n"
+				continue
+			}
+			out += "> - " + base.status().String() + ": [" + sanitize.InlineText(base.text) + "](" + home + ":a/" + itoa(p.article) + ")\n"
+		}
+		return out + "\n"
+	}
+	out += "> Claim " + number + ". Holds while " + s.fact.link() + " is " + opWords[s.op] + bold(s.want) + ".\n>\n"
 
 	f := s.fact
 	if !f.reported() {
@@ -109,15 +122,12 @@ func renderEdit(w *mux.ResponseWriter, req *mux.Request) {
 	w.Write("# Edit: " + sanitize.InlineText(a.title) + "\n\nOnly the author, " + a.author.String() + ", can save changes.\n\n")
 	w.Write("## Add a claim\n\n")
 	w.Write("<gno-form exec=\"AddClaim\">\n")
-	w.Write(input("id", "Article", id, true))
-	w.Write(input("text", "The claim, in plain words", "", false))
-	w.Write(input("fact", "Fact, for example gno.land/r/name/realm:fact-name", "", false))
-	for _, op := range []string{claim.Is, claim.IsNot, claim.AtLeast, claim.AtMost} {
-		w.Write("<gno-select name=\"op\" value=\"" + op + "\" />\n")
-	}
-	w.Write(input("want", "Expected value", "", false))
-	w.Write(input("maxAge", "Goes stale after this many blocks (0 = never)", "0", false))
-	w.Write("</gno-form>\n\n")
+	w.Write(input("id", "Article", id, true) + claimInputs() + "</gno-form>\n\n")
+
+	w.Write("## Add a conclusion\n\nA conclusion holds only while the claims it rests on hold. They can be anyone's. Each claim shows its number, such as 1.2.\n\n")
+	w.Write("<gno-form exec=\"AddConclusion\">\n" + input("id", "Article", id, true))
+	w.Write(input("text", "The conclusion, in plain words", "", false))
+	w.Write(input("restsOn", "Rests on, for example 1.2, 3.1", "", false) + "</gno-form>\n\n")
 
 	if len(a.claims) > 0 {
 		w.Write("## Remove a claim\n\n")
@@ -133,10 +143,20 @@ func renderEdit(w *mux.ResponseWriter, req *mux.Request) {
 	w.Write("<gno-textarea name=\"body\" placeholder=\"Body (Markdown)\" rows=\"10\" value=\"" + attrLines(a.body) + "\" />\n</gno-form>\n")
 }
 
+func claimInputs() string {
+	out := input("text", "The claim, in plain words", "", false)
+	out += input("fact", "Fact, for example gno.land/r/name/realm:fact-name", "", false)
+	for _, op := range []string{claim.Is, claim.IsNot, claim.AtLeast, claim.AtMost} {
+		out += "<gno-select name=\"op\" value=\"" + op + "\" />\n"
+	}
+	out += input("want", "Expected value", "", false)
+	return out + input("maxAge", "Goes stale after this many blocks (0 = never)", "0", false)
+}
+
 func renderNew(w *mux.ResponseWriter, _ *mux.Request) {
-	w.Write("# Write an article\n\nPublish the text first. Then open the article and choose Edit to add claims.\n\n")
-	w.Write("<gno-form exec=\"Publish\">\n" + input("title", "Title", "", false))
-	w.Write("<gno-textarea name=\"body\" placeholder=\"Body (Markdown)\" rows=\"10\" />\n</gno-form>\n")
+	w.Write("# Write an article\n\nStart with the text and one claim. Pick a fact from [the list](" + home + ":f) and copy its key. You can add more claims later with Edit.\n\n")
+	w.Write("<gno-form exec=\"PublishWithClaim\">\n" + input("title", "Title", "", false))
+	w.Write("<gno-textarea name=\"body\" placeholder=\"Body (Markdown)\" rows=\"10\" />\n" + claimInputs() + "</gno-form>\n")
 }
 
 func renderFacts(w *mux.ResponseWriter, req *mux.Request) {
@@ -214,6 +234,9 @@ func renderDocs(w *mux.ResponseWriter, _ *mux.Request) {
 | NO LONGER TRUE | The latest report is fresh and does not match |
 | STALE | The latest report is older than the claim allows |
 | NO DATA | Nothing was reported, or a number was needed and there is none |
+| UNSUPPORTED | A conclusion, and something it rests on no longer holds |
+
+A conclusion rests on other claims instead of a fact. When one of them breaks, every conclusion above it is marked too, in any article by any author.
 
 ## Report a fact from your realm
 
@@ -260,7 +283,7 @@ func (a *article) summary() string {
 		count[s.status()]++
 	}
 	var parts []string
-	for _, st := range []claim.Status{claim.False, claim.Stale, claim.NoData, claim.True} {
+	for _, st := range []claim.Status{claim.False, claim.Unsupported, claim.Stale, claim.NoData, claim.True} {
 		if count[st] > 0 {
 			parts = append(parts, "**"+itoa(count[st])+" "+strings.ToLower(st.String())+"**")
 		}
@@ -405,14 +428,30 @@ func (a *article) json(full bool) string {
 		if i > 0 {
 			out += ","
 		}
-		out += `{"n":` + itoa(s.n) + `,"text":` + quote(s.text) + `,"status":` + quote(s.status().String()) +
-			`,"fact":` + quote(s.fact.key) + `,"op":` + quote(s.op) + `,"want":` + quote(s.want) + `,"maxAge":` + num(s.maxAge)
+		out += `{"n":` + itoa(s.n) + `,"text":` + quote(s.text) + `,"status":` + quote(s.status().String())
+		if s.fact == nil {
+			out += `,"restsOn":` + premisesJSON(s.restsOn) + "}"
+			continue
+		}
+		out += `,"fact":` + quote(s.fact.key) + `,"op":` + quote(s.op) + `,"want":` + quote(s.want) + `,"maxAge":` + num(s.maxAge)
 		if f := s.fact; f.reported() {
 			out += `,"now":` + quote(f.value()) + `,"reported":` + num(f.height) + `,"factID":` + itoa(f.id)
 		}
 		out += "}"
 	}
 	return out + "]}"
+}
+
+func premisesJSON(premises []premise) string {
+	out := "["
+	for i, p := range premises {
+		if i > 0 {
+			out += ","
+		}
+		base, _ := p.find() // a removed claim has no text and no status
+		out += `{"article":` + itoa(p.article) + `,"n":` + itoa(p.n) + `,"text":` + quote(base.text) + `,"status":` + quote(Status(p.article, p.n)) + "}"
+	}
+	return out + "]"
 }
 
 // quote returns s as a JSON string.

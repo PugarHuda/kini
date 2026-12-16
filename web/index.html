@@ -26,10 +26,12 @@ ul,ol{list-style:none;margin:0;padding:0}
 .claims{margin-top:2rem}
 .claims li{display:grid;grid-template-columns:8.5rem 1fr;gap:.25rem 1.25rem;padding:1.25rem 0;border-top:1px solid var(--rule)}
 .claims p{margin:0}
+.claims ul{margin:.35rem 0 0}
+.claims ul li{display:block;padding:.15rem 0;border:0}
 .said{font:1.35rem/1.45 Charter,"Bitstream Charter","Sitka Text",Cambria,serif}
 h1,h2,.said{font-variant-numeric:lining-nums}
 .mark{font-weight:700;font-size:.9375rem;padding-top:.35rem;color:var(--soft)}
-.true .mark{color:var(--ok)}.false .mark{color:var(--pen)}.stale .mark{color:var(--old)}
+.true .mark{color:var(--ok)}.false .mark,.unsupported .mark{color:var(--pen)}.stale .mark{color:var(--old)}
 del{text-decoration:none;background:linear-gradient(var(--pen),var(--pen)) 0 55%/100% .14em no-repeat}
 ins{color:var(--pen);text-decoration:none;font-style:italic}
 .fresh del{animation:strike .5s ease-out}.fresh ins{animation:show .4s .4s backwards}
@@ -56,7 +58,7 @@ const page = document.getElementById('page'), netLabel = document.getElementById
 // el builds nodes with text only, so nothing from the chain is parsed as HTML.
 function el(tag, props, ...children) {
   const node = Object.assign(document.createElement(tag), props)
-  node.append(...children.filter(c => c != null))
+  node.append(...children.filter(c => c != null && c !== ''))
   return node
 }
 
@@ -69,7 +71,7 @@ async function read(path) {
   return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(out.Data), c => c.charCodeAt(0))))
 }
 
-const KIND = { 'TRUE': ['true', '✓ True'], 'NO LONGER TRUE': ['false', '✗ No longer true'], 'STALE': ['stale', '◷ Stale'], 'NO DATA': ['none', '? No data'] }
+const KIND = { 'TRUE': ['true', '✓ True'], 'NO LONGER TRUE': ['false', '✗ No longer true'], 'STALE': ['stale', '◷ Stale'], 'NO DATA': ['none', '? No data'], 'UNSUPPORTED': ['unsupported', '✗ Unsupported'] }
 const OPS = { 'is': 'is', 'is-not': 'is not', 'at-least': 'is at least', 'at-most': 'is at most' }
 
 function link(href, text) {
@@ -104,12 +106,15 @@ function said(c) {
 
 function claimRow(c, before) {
   const [kind, label] = KIND[c.status] ?? KIND['NO DATA']
+  const row = (...about) => el('li', { className: kind + (before && before !== c.status ? ' fresh' : '') },
+    el('p', { className: 'mark' }, label), el('div', {}, said(c), ...about))
+  if (c.restsOn) return row(el('p', { className: 'note' }, 'A conclusion. It holds while all of these are true:'),
+    el('ul', { className: 'note' }, ...c.restsOn.map(p => el('li', {}, p.status
+      ? el('a', { href: `#${p.article}` }, p.text) : `Claim ${p.article}.${p.n}, removed by its author`, p.status && `: ${p.status.toLowerCase()}`))))
   const fact = c.fact.slice(c.fact.indexOf(':') + 1)
   const now = c.now === undefined ? 'Nothing has been reported yet.' : `Now ${c.now}, reported at block ${c.reported}.`
-  return el('li', { className: kind + (before && before !== c.status ? ' fresh' : '') },
-    el('p', { className: 'mark' }, label),
-    el('div', {}, said(c), el('p', { className: 'note' }, `Holds while `,
-      c.factID ? link(`${REALM}:f/${c.factID}`, fact) : fact, ` ${OPS[c.op] ?? c.op} ${c.want}. ${now}`)))
+  return row(el('p', { className: 'note' }, `Holds while `,
+    c.factID ? link(`${REALM}:f/${c.factID}`, fact) : fact, ` ${OPS[c.op] ?? c.op} ${c.want}. ${now}`))
 }
 
 function tally(claims) {

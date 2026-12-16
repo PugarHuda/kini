@@ -14,6 +14,7 @@ const (
 	Stale                // the value is older than the claim allows
 	True                 // the value is fresh and matches
 	False                // the value is fresh and does not match
+	Unsupported          // a conclusion, and something it rests on no longer holds
 )
 
 // Operators a claim can use.
@@ -32,6 +33,8 @@ func (s Status) String() string {
 		return "TRUE"
 	case False:
 		return "NO LONGER TRUE"
+	case Unsupported:
+		return "UNSUPPORTED"
 	}
 	return "NO DATA"
 }
@@ -66,6 +69,27 @@ func Evaluate(value, op, want string, age, maxAge int64) Status {
 		return True
 	}
 	return False
+}
+
+// Conclude is the verdict on a statement that rests on other statements. It is
+// never False: when a premise breaks, the conclusion may still be right, but
+// nothing here supports it any more.
+func Conclude(premises ...Status) Status {
+	if len(premises) == 0 {
+		return NoData
+	}
+	out := True
+	for _, p := range premises {
+		switch {
+		case p == False || p == Unsupported:
+			return Unsupported
+		case p == NoData:
+			out = NoData
+		case p == Stale && out == True:
+			out = Stale
+		}
+	}
+	return out
 }
 
 // IsNumber reports whether s is a plain decimal such as -12 or 3.50.

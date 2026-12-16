@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Deploys the four packages in dependency order.
+# Deploys the six packages in dependency order.
 #   KEY=<key name> CHAIN=onyx-1 REMOTE=https://rpc.onyx.testnets.gno.land:443 scripts/deploy.sh [simulate]
 # Package paths are permanent. Pass "simulate" first: it signs but sends nothing.
 #
@@ -16,7 +16,7 @@ trap 'rm -rf "$tmp"' EXIT
 
 live() { "$gnokey" query vm/qpkgmeta_json -data "$1" -remote "$REMOTE" 2>/dev/null | grep -q '"status":"live"'; }
 
-for pkg in p/claim r/kini r/cafe r/sources; do
+for pkg in p/claim r/kini r/cafe r/office r/sources r/pools; do
   name=${pkg#*/}
   path=gno.land/${pkg%%/*}/nym-kiniapp001/$name/v0
   if live "$path"; then echo "$path is already live"; continue; fi

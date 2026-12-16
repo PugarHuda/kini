@@ -28,6 +28,7 @@ const (
 	maxClaims  = 20
 	maxHistory = 10
 	maxRecent  = 10
+	maxWeight  = 10
 )
 
 // fact is the latest value one realm reported under one name. It exists before
@@ -45,14 +46,23 @@ type change struct {
 	height int64
 }
 
+// statement is a claim about a fact or, when fact is nil, a conclusion.
 type statement struct {
 	n      int // stable number within the article
 	text   string
+	weight int // how many statements it takes to work out this one
+
 	fact   *fact
 	op     string
 	want   string
 	maxAge int64
+
+	restsOn []premise
 }
+
+// premise names a statement. It can only name one that existed first, and
+// statements never change, so conclusions cannot form a circle.
+type premise struct{ article, n int }
 
 type article struct {
 	id       int
@@ -118,6 +128,14 @@ func Publish(cur realm, title, body string) int {
 	return a.id
 }
 
+// PublishWithClaim stores a new article and its first claim in one transaction.
+// See AddClaim for the last five arguments. It returns the article number.
+func PublishWithClaim(cur realm, title, body, text, fact, op, want string, maxAge int64) int {
+	id := Publish(cur, title, body)
+	AddClaim(cur, id, text, fact, op, want, maxAge)
+	return id
+}
+
 // Edit replaces the title and body of an article. Claims are kept.
 func Edit(cur realm, id int, title, body string) {
 	a := mustOwn(id, cur.Previous().Address())
@@ -133,12 +151,6 @@ func Edit(cur realm, id int, title, body string) {
 // report stays good for; 0 means it never goes stale.
 func AddClaim(cur realm, id int, text, fact, op, want string, maxAge int64) int {
 	a := mustOwn(id, cur.Previous().Address())
-	if len(a.claims) >= maxClaims {
-		panic("an article can hold at most " + itoa(maxClaims) + " claims")
-	}
-	if !validLine(text, maxText) {
-		panic("the claim must be one line of 1 to " + itoa(maxText) + " bytes")
-	}
 	if !validKey(fact) {
 		panic(`fact must look like "gno.land/r/name/realm:fact-name"`)
 	}
@@ -154,12 +166,41 @@ func AddClaim(cur realm, id int, text, fact, op, want string, maxAge int64) int 
 	if maxAge < 0 {
 		panic("maxAge cannot be negative")
 	}
-	a.lastN++
+	n := a.add(statement{text: text, weight: 1, op: op, want: want, maxAge: maxAge})
 	f := factFor(fact)
 	f.citedBy = append(f.citedBy, a.id)
-	a.claims = append(a.claims, statement{a.lastN, text, f, op, want, maxAge})
-	a.touch()
-	return a.lastN
+	a.claims[len(a.claims)-1].fact = f
+	return n
+}
+
+// AddConclusion attaches a statement that holds only while other claims hold,
+// and returns its number. restsOn lists them as article.claim, for example
+// "1.2, 3.1". They may belong to any author and may be conclusions themselves.
+func AddConclusion(cur realm, id int, text, restsOn string) int {
+	a := mustOwn(id, cur.Previous().Address())
+	s := statement{text: text, weight: 1}
+	for _, ref := range strings.Split(restsOn, ",") {
+		left, right, _ := strings.Cut(strings.TrimSpace(ref), ".")
+		p := premise{atoi(left), atoi(right)}
+		if p.article == 0 || p.n == 0 {
+			panic(`restsOn must list claims as article.claim, like "1.2, 3.1"`)
+		}
+		base, ok := p.find()
+		if !ok {
+			panic("no such claim: " + p.String())
+		}
+		for _, other := range s.restsOn {
+			if other == p {
+				panic("a claim is listed twice: " + p.String())
+			}
+		}
+		s.weight += base.weight
+		if s.weight > maxWeight {
+			panic("a conclusion can rest on at most " + itoa(maxWeight) + " claims, counting what those rest on")
+		}
+		s.restsOn = append(s.restsOn, p)
+	}
+	return a.add(s)
 }
 
 // RemoveClaim removes one claim from an article.
@@ -168,7 +209,9 @@ func RemoveClaim(cur realm, id, number int) {
 	for i, s := range a.claims {
 		if s.n == number {
 			a.claims = append(append([]statement{}, a.claims[:i]...), a.claims[i+1:]...)
-			s.fact.uncite(a.id)
+			if s.fact != nil {
+				s.fact.uncite(a.id)
+			}
 			a.touch()
 			return
 		}
@@ -176,15 +219,12 @@ func RemoveClaim(cur realm, id, number int) {
 	panic("no such claim")
 }
 
-// Status returns "TRUE", "NO LONGER TRUE", "STALE" or "NO DATA" for a claim, so
-// other realms can act on it. It returns "" if there is no such claim.
+// Status returns "TRUE", "NO LONGER TRUE", "STALE", "NO DATA" or, for a
+// conclusion, "UNSUPPORTED", so other realms can act on it. It returns "" if
+// there is no such claim.
 func Status(id, number int) string {
-	if a := getArticle(id); a != nil {
-		for _, s := range a.claims {
-			if s.n == number {
-				return s.status().String()
-			}
-		}
+	if s, ok := (premise{id, number}).find(); ok {
+		return s.status().String()
 	}
 	return ""
 }
@@ -198,7 +238,31 @@ func Fact(key string) (value string, height int64, ok bool) {
 	return f.value(), f.height, true
 }
 
+func (p premise) find() (statement, bool) {
+	if a := getArticle(p.article); a != nil {
+		for _, s := range a.claims {
+			if s.n == p.n {
+				return s, true
+			}
+		}
+	}
+	return statement{}, false
+}
+
+func (p premise) String() string { return itoa(p.article) + "." + itoa(p.n) }
+
 func (s statement) status() claim.Status {
+	if s.fact == nil {
+		var premises []claim.Status
+		for _, p := range s.restsOn {
+			st := claim.Unsupported // its author removed it
+			if base, ok := p.find(); ok {
+				st = base.status()
+			}
+			premises = append(premises, st)
+		}
+		return claim.Conclude(premises...)
+	}
 	if !s.fact.reported() {
 		return claim.NoData
 	}
@@ -227,6 +291,21 @@ func (f *fact) uncite(id int) {
 			return
 		}
 	}
+}
+
+// add checks what every statement needs, numbers s and stores it.
+func (a *article) add(s statement) int {
+	if len(a.claims) >= maxClaims {
+		panic("an article can hold at most " + itoa(maxClaims) + " claims")
+	}
+	if !validLine(s.text, maxText) {
+		panic("the claim must be one line of 1 to " + itoa(maxText) + " bytes")
+	}
+	a.lastN++
+	s.n = a.lastN
+	a.claims = append(a.claims, s)
+	a.touch()
+	return s.n
 }
 
 func (a *article) touch() {
