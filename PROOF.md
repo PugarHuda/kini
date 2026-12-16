@@ -1,10 +1,23 @@
 # Proof
 
-Every claim in the README that something works on chain, with the transaction that shows it. These are on the Onyx testnet (`onyx-1`). Unless it says otherwise they ran on `v5`, which is the code of mainnet `v0` except for the paths and for `lamp`.
+Every claim in the README that something works on chain, with the transaction that shows it. The first table is mainnet (`gnoland-1`). The others are on the Onyx testnet (`onyx-1`). Unless they say otherwise they ran on `v5`, which is the code of mainnet `v0` except for the paths and for `lamp`.
 
 Failed transactions are not kept by the index, so refusals have no hash here. Anyone can repeat them.
 
-You do not have to trust this file: `npx github:PugarHuda/kini prove 8 --net onyx > proof.json` collects the transactions of an article, and `kini verify proof.json` rebuilds the hash of each block from them, offline.
+You do not have to trust this file: `npx github:PugarHuda/kini prove 8 > proof.json` collects the transactions of an article, and `kini verify proof.json` rebuilds the hash of each block from them, offline.
+
+## On mainnet
+
+| What | Block | Transaction |
+|---|---|---|
+| `kini/v0` enabled by the approver of the chain | 2327656 | — |
+| The first article published | 2329547 | `ReDopkQ3cExWDcePdetl2iGqFFYlM4XUP/0k5T6yD2E=` |
+| 0.5 GNOT locked for the grant that pays itself, article 9 | 2329616 | `rYfhwKvNRryyonDSObWrTdH3TIrGFJm1gXBS8Q5q2yI=` |
+| The share of wrapped GNOT in the main GnoSwap pool worked out | 2329636 | `ISzKEJFBEA6AJAWHAlPwoxVNDgqk8WW5tsoVYeKTo4g=` |
+| The sandbox number set to 11: claim 8.1 breaks, conclusion 8.2 falls, a paragraph is struck out | 2329645 | `8ZA8iAfYiWmy37SorF+mw1HIN3S38mGLZK48XcseUm4=` |
+| Set back to 7 | 2329647 | `Edpr9ijdSP2ovVr+Yipp/jH6dZdDPg+jJ5ElBzJVKak=` |
+
+To watch the last two without a wallet, open [article 8](https://kini-live.vercel.app/#8) and press Play, or read it as it stood in [block 2329645](https://gno.land/r/nym-kiniapp001/kini/v0:a/8?at=2329645).
 
 ## A claim changes in the same transaction as its data
 
@@ -13,7 +26,7 @@ You do not have to trust this file: `npx github:PugarHuda/kini prove 8 --net ony
 | The sandbox number set to 11: claim 8.1 turns NO LONGER TRUE, conclusion 8.2 UNSUPPORTED, and the paragraph that cites 8.1 is struck out | 1900943 | `cuvnCg4DdXIsGkgk3m26cCDy4jFXSa9nAk/15FvHfI4=` |
 | Set back to 7: all of it holds again | 1900945 | `7cxxqTpWhVGkNU35zOQ1X4vRCYLDxp6qz8yWvOIoLUQ=` |
 
-To watch it without a wallet, open [article 8](https://kini-live.vercel.app/?net=onyx#8) and press Play, or read it as it stood in [block 1900943](https://onyx.testnets.gno.land/r/nym-kiniapp001/kini/v5:a/8?at=1900943).
+Read it as it stood in [block 1900943](https://onyx.testnets.gno.land/r/nym-kiniapp001/kini/v5:a/8?at=1900943).
 
 ## Coins paid when a claim became true (`pledge`)
 

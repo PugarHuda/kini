@@ -10,27 +10,25 @@ Kini ("now" in Indonesian) ties the claims in an article to data that gno.land r
 
 ## Try it
 
-Live on the Onyx testnet since 16 December 2026. The packages for mainnet were sent the same evening; the mainnet link works once the approver of the chain has enabled them.
-
-On the testnet, `v0` to `v4` are earlier versions and `v5` is this code, the same except for the paths (`lamp` is at `v6`). Mainnet will use `v0` for this code.
+Live on mainnet since 16 December 2026, as `v0`. The Onyx testnet has the same code as `v5`, and `lamp` as `v6`; `v0` to `v4` there are earlier versions.
 
 | | Link |
 |---|---|
 | Live reader | https://kini-live.vercel.app |
-| App (testnet) | https://onyx.testnets.gno.land/r/nym-kiniapp001/kini/v5 |
-| Demo shop | https://onyx.testnets.gno.land/r/nym-kiniapp001/cafe/v5 |
+| App on gno.land | https://gno.land/r/nym-kiniapp001/kini/v0 |
+| Demo shop | https://gno.land/r/nym-kiniapp001/cafe/v0 |
 | Break an article yourself | https://kini-live.vercel.app/#8 |
 | What holds right now, claim by claim | https://kini-live.vercel.app/#status |
 | Check your own text against the chain | https://kini-live.vercel.app/#check |
 | Proof, transaction by transaction | [PROOF.md](PROOF.md) |
 | Feed of changes | https://kini-live.vercel.app/api/feed |
-| App (mainnet) | https://gno.land/r/nym-kiniapp001/kini/v0 |
+| The testnet copy, where trying things is free | https://kini-live.vercel.app/?net=onyx |
 
 **In two minutes, with no wallet:** open [article 8](https://kini-live.vercel.app/#8), choose "Watch how this article changed" and press Play. You see a claim break, its conclusion fall and its paragraph get struck out, block by block. Then open a fact to see its history and the source code of the realm that reported it.
 
 **With a wallet, in thirty seconds:** open [article 8](https://kini-live.vercel.app/#8), set the sandbox number to 11, and watch its claim break, its conclusion fall and its paragraph get struck out. Set it back to 7.
 
-**Also with a wallet:** open the demo shop, choose "Raise it to 30000", and reload the article about coffee. Then try to order in the [office](https://onyx.testnets.gno.land/r/nym-kiniapp001/office/v5): it refuses, because its own document is no longer true. The live reader has buttons for both.
+**Also with a wallet:** open the demo shop, choose "Raise it to 30000", and reload the article about coffee. Then try to order in the [office](https://gno.land/r/nym-kiniapp001/office/v0): it refuses, because its own document is no longer true. The live reader has buttons for both.
 
 ## How it works
 

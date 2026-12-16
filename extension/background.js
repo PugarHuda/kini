@@ -15,7 +15,7 @@ async function read(net, path) {
 }
 
 async function load(page) {
-  const name = (await chrome.storage.sync.get({ net: 'onyx' })).net, net = NETS[name] ?? NETS.onyx
+  const name = (await chrome.storage.sync.get({ net: 'main' })).net, net = NETS[name] ?? NETS.main
   const [facts, index] = await Promise.all([Promise.all(TRUSTED.map(n => read(net, `json/f?of=gno.land/r/nym-kiniapp001/${n}/${net.v}`))).then(lists => lists.flat()), read(net, 'json')])
   const full = await Promise.all(index.articles.slice(0, 30).map(a => read(net, `json/${a.id}`)))
   return { facts, site: net.site, articles: full.filter(a => a.body.includes(page)).map(a => ({ id: a.id, title: a.title, claims: a.claims.map(c => ({ text: c.text, status: c.status })) })) }

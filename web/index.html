@@ -71,11 +71,11 @@ footer{color:var(--soft);font-size:.9375rem;padding-block:1.25rem 3rem}
 <script type="module">
 const NETS = {
   // index and from: where to read old transactions, and the block before Kini was deployed
-  main: { name: 'mainnet', v: 'v0', chain: 'gnoland-1', rpc: 'https://rpc.gno.land', web: 'https://gno.land', index: 'https://indexer.gno.land/graphql/query', from: 0 },
+  main: { name: 'mainnet', v: 'v0', chain: 'gnoland-1', rpc: 'https://rpc.gno.land', web: 'https://gno.land', index: 'https://indexer.gno.land/graphql/query', from: 2327655 },
   onyx: { name: 'Onyx testnet', v: 'v5', chain: 'onyx-1', rpc: 'https://rpc.onyx.testnets.gno.land', web: 'https://onyx.testnets.gno.land', index: 'https://indexer.onyx.testnets.gno.land/graphql/query', from: 1900648 },
   local: { name: 'local chain', v: 'v0', chain: 'dev', rpc: 'http://127.0.0.1:26657', web: 'http://127.0.0.1:8888' },
 }
-const DEFAULT_NET = 'onyx' // switch to main once the realms are live there, also in lib/chain.js
+const DEFAULT_NET = 'main' // also in lib/chain.js
 const asked = new URLSearchParams(location.search).get('net')
 const query = Object.hasOwn(NETS, asked ?? '') ? asked : null // only a known name gets any further
 const net = NETS[query ?? DEFAULT_NET]

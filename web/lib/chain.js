@@ -1,10 +1,10 @@
 // Reads Kini through a public node. Used by everything in api/.
 const NETS = {
   // index and from: where to read old transactions, and the block before Kini was deployed
-  main: { v: 'v0', rpc: 'https://rpc.gno.land', web: 'https://gno.land', index: 'https://indexer.gno.land/graphql/query', from: 0 },
+  main: { v: 'v0', rpc: 'https://rpc.gno.land', web: 'https://gno.land', index: 'https://indexer.gno.land/graphql/query', from: 2327655 },
   onyx: { v: 'v5', rpc: 'https://rpc.onyx.testnets.gno.land', web: 'https://onyx.testnets.gno.land', index: 'https://indexer.onyx.testnets.gno.land/graphql/query', from: 1900648 },
 }
-const DEFAULT_NET = 'onyx' // switch to main once the realms are live there, also in index.html
+const DEFAULT_NET = 'main' // also in index.html
 
 export const netNamed = name => NETS[Object.hasOwn(NETS, name ?? '') ? name : DEFAULT_NET]
 export const netOf = url => netNamed(url.searchParams.get('net'))
