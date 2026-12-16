@@ -1,0 +1,14 @@
+name: check
+on:
+  push:
+  schedule:
+    - cron: '17 6 * * *' # a claim can break without a commit
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: node web/lib/check.mjs
+      - uses: ./

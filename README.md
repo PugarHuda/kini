@@ -12,19 +12,19 @@ Kini ("now" in Indonesian) ties the claims in an article to data that gno.land r
 
 Live on the Onyx testnet since 16 December 2026. The mainnet link starts working after the mainnet deployment.
 
-On the testnet, `v0` and `v1` are earlier versions and `v2` is this code. Mainnet will use `v0` for this code.
+On the testnet, `v0` to `v2` are earlier versions and `v3` is this code. Mainnet will use `v0` for this code.
 
 | | Link |
 |---|---|
 | Live reader | https://kini-live.vercel.app |
-| App (testnet) | https://onyx.testnets.gno.land/r/nym-kiniapp001/kini/v2 |
-| Demo shop | https://onyx.testnets.gno.land/r/nym-kiniapp001/cafe/v2 |
+| App (testnet) | https://onyx.testnets.gno.land/r/nym-kiniapp001/kini/v3 |
+| Demo shop | https://onyx.testnets.gno.land/r/nym-kiniapp001/cafe/v3 |
 | Feed of changes | https://kini-live.vercel.app/api/feed |
 | App (mainnet) | https://gno.land/r/nym-kiniapp001/kini/v0 |
 
 **In two minutes, with no wallet:** open the app, pick an article, then open a fact to see its history and the source code of the realm that reported it.
 
-**With a wallet:** open the demo shop, choose "Raise it to 30000", and reload the article about coffee. Then try to order in the [office](https://onyx.testnets.gno.land/r/nym-kiniapp001/office/v2): it refuses, because its own document is no longer true. The live reader has buttons for both.
+**With a wallet:** open the demo shop, choose "Raise it to 30000", and reload the article about coffee. Then try to order in the [office](https://onyx.testnets.gno.land/r/nym-kiniapp001/office/v3): it refuses, because its own document is no longer true. The live reader has buttons for both.
 
 ## How it works
 
@@ -37,7 +37,8 @@ On the testnet, `v0` and `v1` are earlier versions and `v2` is this code. Mainne
 ```
 
 - A **fact** belongs to the realm that reported it. Its key is `<realm path>:<name>`, taken from the caller, so no wallet and no other realm can write it.
-- A **claim** is a sentence plus a check: `is`, `is-not`, `at-least` or `at-most`, and an optional maximum age in blocks. It compares a fact with a value, or with another fact, such as reserves with supply. A **deadline** holds until a date.
+- A **claim** is a sentence plus a check: `is`, `is-not`, `at-least` or `at-most`, and an optional maximum age in blocks. `within` checks a range such as `98..102`. A check compares a fact with a value, or with another fact, such as reserves with supply. A **deadline** holds until a date.
+- **Live text**: write `{{<fact key>}}` in an article and readers see the value of that fact now. Every claim also says since which block it has been true, or when it stopped.
 - A **conclusion** rests on other claims, in any article by any author. When one of them breaks, every conclusion above it becomes UNSUPPORTED. It never becomes false: it may still be right, but nothing supports it. Write `!1.2` for a claim that must not hold.
 - A **fact page** lists everything that depends on it, through every level of conclusions. An article names the root cause, and `?at=<block>` shows how its claims stood earlier.
 - The **status is never stored**. It is worked out from the fact on every read, so it cannot lag behind the data. Old data is called STALE, not TRUE.
@@ -46,15 +47,29 @@ On the testnet, `v0` and `v1` are earlier versions and `v2` is this code. Mainne
 |---|---|
 | `p/nym-kiniapp001/claim/v0` | The rules, as a pure package. Compares decimals exactly, without floats. |
 | `r/nym-kiniapp001/kini/v0` | Facts, articles and pages |
-| `r/nym-kiniapp001/sources/v0` | Reports facts for realms that do not know Kini: validators, registered names, whether names are open, wrapped GNOT |
-| `r/nym-kiniapp001/pools/v0` | Reports GnoSwap facts: pool size, fees, and which version of the code runs |
-| `r/nym-kiniapp001/lamp/v0` | Posts a paid daily job that refreshes both, on [Lamplighter](https://gno.land/r/g1zjumaghw5cgzhyj46eygvd452p6the6n56dppx/lamplighter/registry/v2), a scheduler by another team |
 | `r/nym-kiniapp001/cafe/v0` | The demo shop |
 | `r/nym-kiniapp001/office/v0` | Publishes its terms as an article and refuses orders when they stop being true |
+
+These realms bring facts in. Anyone can call them, and none needs a server:
+
+| Package | What it does |
+|---|---|
+| `r/nym-kiniapp001/sources/v0` | Validators, registered names, whether names are open, wrapped GNOT |
+| `r/nym-kiniapp001/govern/v0` | GovDAO: votes per tier, proposals, who may use `maketx run`, which code runs it |
+| `r/nym-kiniapp001/pools/v0` | GnoSwap: pool size, price, four fees, which code runs it |
+| `r/nym-kiniapp001/panel/v0` | Several people report a number; the median becomes the fact |
+| `r/nym-kiniapp001/witness/v0` | One person reports something, with a bond, a challenge period, and a judge or a drawn jury |
+| `r/nym-kiniapp001/lamp/v0` | A paid job on [Lamplighter](https://gno.land/r/g1zjumaghw5cgzhyj46eygvd452p6the6n56dppx/lamplighter/registry/v2), a scheduler by another team, that refreshes one fact every 3 hours |
+
+And these build on it:
+
+| | What it does |
+|---|---|
+| `r/nym-kiniapp001/pledge/v0` | Locks coins that are paid out once a claim becomes true, or returned |
 | `r/nym-kiniapp001/notes/v0` | Reader notes, shown only when people who disagree elsewhere both find them useful |
-| `r/nym-kiniapp001/witness/v0` | Lets a person report what no realm can see, with a bond, a challenge period and a named judge |
-| `web/index.html` | A live reader in one static file, with no dependencies and no server. It can also write, through Adena |
-| `web/api` | A live status badge and an Atom feed |
+| `web/index.html` | A live reader in one static file with no dependencies. It can also write, through Adena |
+| `web/api` | A badge, a feed, a check for scripts, ClaimReview data and an MCP server |
+| `action.yml` | A GitHub Action that fails when a claim breaks |
 
 ## Use it from your realm
 
@@ -74,24 +89,61 @@ func SetPrice(cur realm, price int) {
 Act on a claim:
 
 ```go
-if kini.Status(1, 2) != "TRUE" {
-	panic("the documented assumption no longer holds")
-}
+kini.Require(1, 2) // panics, and so undoes the transaction, unless claim 1.2 is TRUE
 ```
+
+`kini.Status(1, 2)` returns the status instead, if you want to decide yourself.
 
 `office` is a working example. It publishes its terms when it is deployed, so the realm is the author and no wallet can rewrite them. Then it checks them before every order.
 
-Programs and AI agents can read `json` and `json/<article>` through `vm/qrender`.
+The same line works in a GovDAO proposal. A vote takes days, and the reason for it can be gone by the time it passes:
+
+```go
+func(cur realm) error {
+	kini.Require(12, 1) // do nothing if the reason no longer holds
+	// ... the change itself ...
+}
+```
+
+Programs can read `json`, `json/<article>`, `json/f` and `json/f/<fact>` through `vm/qrender`.
 
 To explain a change, use `kini.RecordWithNote(cross(cur), "coffee-price", "30000", "beans got dearer")`.
 
 ## Put a badge on your page
 
 ```md
-[![Kini](https://kini-live.vercel.app/api/badge?a=2)](https://kini-live.vercel.app/#2)
+[![Kini](https://kini-live.vercel.app/api/badge?a=3)](https://kini-live.vercel.app/#3)
 ```
 
-It shows the worst status among the claims of article 2. Add `&c=1` for a single claim.
+[![Kini](https://kini-live.vercel.app/api/badge?a=3)](https://kini-live.vercel.app/#3) shows the worst status among the claims of article 3. Add `&c=1` for a single claim.
+
+## Fail a build when a claim breaks
+
+Put a badge in your README, then let GitHub check it. The job fails when a claim behind any badge in the file is no longer true:
+
+```yaml
+on:
+  schedule:
+    - cron: '17 6 * * *' # a claim can break without a commit
+jobs:
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: PugarHuda/kini@main
+        with:
+          files: README.md docs/setup.md
+```
+
+Other scripts can call `https://kini-live.vercel.app/api/check?a=2`, which answers 200 if every claim is TRUE and 409 if not.
+
+## Let an AI assistant check first
+
+```sh
+claude mcp add --transport http kini https://kini-live.vercel.app/api/mcp
+```
+
+The assistant can then look up a claim about gno.land before it repeats it. The server only reads and needs no account.
 
 ## Why Gno
 
@@ -104,8 +156,11 @@ It shows the worst status among the claims of article 2. Add `&c=1` for a single
 - Kini proves **which realm** reported a value, not that the realm is honest. Read the code behind a fact before you trust it.
 - It knows nothing outside gno.land unless a realm reports it.
 - A fact is as fresh as its last report. Claims that need fresh data should set a maximum age.
-- `witness` facts are only as good as the judge the author named. Look at who that is. Bonds are capped at 10 GNOT.
-- `notes` can be fooled by one person with many wallets.
+- `witness` facts are only as good as whoever decides a challenge. A named judge can be a friend of the author. A drawn jury can be bought by one person with many wallets. Bonds are capped at 10 GNOT.
+- `panel` facts are only as good as the members, who are chosen by whoever creates the panel.
+- `pledge` pays when the claim says so. A dishonest source, or the author of the claim, can decide the outcome.
+- `notes` asks raters for a registered name. Names are free today, so one person can still stage a disagreement.
+- The GnoSwap price is the price at that moment. One large swap can move it.
 - The code has tests but no independent audit.
 
 ## Design choices
@@ -131,7 +186,7 @@ KEY=... CHAIN=dev REMOTE=127.0.0.1:26657 scripts/seed.sh   # add the sample arti
 
 Open `web/index.html?net=local` through any static file server to read the local chain.
 
-To deploy, see `scripts/deploy.sh`.
+To deploy, see `scripts/deploy.sh`. It needs a registered name, which anyone can get: [![Kini](https://kini-live.vercel.app/api/badge?a=6&c=2)](https://kini-live.vercel.app/#6)
 
 ## Licence
 

@@ -1,14 +1,12 @@
-// Reads Kini through a public node. Used by the badge and the feed.
+// Reads Kini through a public node. Used by everything in api/.
 const NETS = {
   main: { v: 'v0', rpc: 'https://rpc.gno.land', web: 'https://gno.land' },
-  onyx: { v: 'v2', rpc: 'https://rpc.onyx.testnets.gno.land', web: 'https://onyx.testnets.gno.land' },
+  onyx: { v: 'v3', rpc: 'https://rpc.onyx.testnets.gno.land', web: 'https://onyx.testnets.gno.land' },
 }
-const DEFAULT_NET = 'onyx' // switch to main once the realms are live there
+const DEFAULT_NET = 'onyx' // switch to main once the realms are live there, also in index.html
 
-export function netOf(url) {
-  const name = url.searchParams.get('net')
-  return NETS[Object.hasOwn(NETS, name ?? '') ? name : DEFAULT_NET]
-}
+export const netNamed = name => NETS[Object.hasOwn(NETS, name ?? '') ? name : DEFAULT_NET]
+export const netOf = url => netNamed(url.searchParams.get('net'))
 
 export const realm = net => `/r/nym-kiniapp001/kini/${net.v}`
 
@@ -31,4 +29,14 @@ export async function blockTime(net, height) {
   return (await res.json()).result.block.header.time
 }
 
-export const xml = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
+// plain is the text of an article with every {{fact key}} replaced by its value,
+// the way the realm shows it.
+export function plain(a) {
+  const values = new Map((a.live ?? []).map(f => [f.fact, f.value]))
+  return a.body.replace(/\{\{([^{}]+)\}\}/g, (all, key) => values.get(key) ?? '(not reported yet)')
+}
+
+// xml escapes s, and replaces what XML 1.0 forbids even when escaped.
+export const xml = s => String(s).toWellFormed()
+  .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f￾￿]/g, '�')
+  .replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)

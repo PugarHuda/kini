@@ -1,0 +1,13 @@
+name: Kini claim check
+description: Fails when a claim behind a Kini badge in your files is no longer true.
+inputs:
+  files:
+    description: Files with Kini badges, separated by spaces
+    default: README.md
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        FILES: ${{ inputs.files }}
+      run: bash "$GITHUB_ACTION_PATH/scripts/check-badges.sh" $FILES

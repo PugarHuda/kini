@@ -33,6 +33,7 @@ h1,h2,.said{font-variant-numeric:lining-nums}
 .mark{font-weight:700;font-size:.9375rem;padding-top:.35rem;color:var(--soft)}
 .true .mark{color:var(--ok)}.false .mark,.unsupported .mark{color:var(--pen)}.stale .mark{color:var(--old)}
 del{text-decoration:none;background:linear-gradient(var(--pen),var(--pen)) 0 55%/100% .14em no-repeat}
+.live{font-variant-numeric:tabular-nums;text-decoration-style:dotted}
 ins{color:var(--pen);text-decoration:none;font-style:italic}
 .panel{margin-top:2rem;padding-top:1.25rem;border-top:1px solid var(--rule)}
 .row{display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:center}
@@ -55,12 +56,13 @@ footer{color:var(--soft);font-size:.9375rem;padding-block:1.25rem 3rem}
 <script type="module">
 const NETS = {
   main: { name: 'mainnet', v: 'v0', chain: 'gnoland-1', rpc: 'https://rpc.gno.land', web: 'https://gno.land' },
-  onyx: { name: 'Onyx testnet', v: 'v2', chain: 'onyx-1', rpc: 'https://rpc.onyx.testnets.gno.land', web: 'https://onyx.testnets.gno.land' },
+  onyx: { name: 'Onyx testnet', v: 'v3', chain: 'onyx-1', rpc: 'https://rpc.onyx.testnets.gno.land', web: 'https://onyx.testnets.gno.land' },
   local: { name: 'local chain', v: 'v0', chain: 'dev', rpc: 'http://127.0.0.1:26657', web: 'http://127.0.0.1:8888' },
 }
 const DEFAULT_NET = 'onyx' // switch to main once the realms are live there, also in lib/chain.js
-const query = new URLSearchParams(location.search).get('net')
-const net = NETS[Object.hasOwn(NETS, query) ? query : DEFAULT_NET]
+const asked = new URLSearchParams(location.search).get('net')
+const query = Object.hasOwn(NETS, asked ?? '') ? asked : null // only a known name gets any further
+const net = NETS[query ?? DEFAULT_NET]
 const at = name => `/r/nym-kiniapp001/${name}/${net.v}`
 const REALM = at('kini')
 const page = document.getElementById('page'), netLabel = document.getElementById('net')
@@ -82,21 +84,27 @@ async function read(path) {
 }
 
 const KIND = { 'TRUE': ['true', '✓ True'], 'NO LONGER TRUE': ['false', '✗ No longer true'], 'STALE': ['stale', '◷ Stale'], 'NO DATA': ['none', '? No data'], 'UNSUPPORTED': ['unsupported', '✗ Unsupported'] }
-const OPS = { 'is': 'is', 'is-not': 'is not', 'at-least': 'is at least', 'at-most': 'is at most' }
+const OPS = { 'is': 'is', 'is-not': 'is not', 'at-least': 'is at least', 'at-most': 'is at most', 'within': 'is between' }
+const nameOf = key => key.slice(key.indexOf(':') + 1)
+const range = want => want.replace('..', ' and ')
 
 function link(href, text) {
   const ok = /^(https?:\/\/|\/(?!\/))/.test(href)
   return ok ? el('a', { href: href[0] === '/' ? net.web + href : href }, text) : text
 }
 
-// prose shows paragraphs and [links](url). Other Markdown stays as plain text;
-// the gno.land page renders it in full.
-function prose(body) {
+// prose shows paragraphs, [links](url), **bold** and {{fact key}}, which is the
+// value of that fact now. Other Markdown stays as plain text; the gno.land page
+// renders it in full.
+function prose(body, live = []) {
+  const facts = new Map(live.map(f => [f.fact, f]))
+  const value = key => facts.has(key)
+    ? el('a', { className: 'live', href: `#f/${facts.get(key).factID}`, title: `Live value of ${key}` }, facts.get(key).value) : '(not reported yet)'
   return body.split(/\n\s*\n/).map(text => {
     const p = el('p', {})
     let at = 0
-    for (const m of text.matchAll(/\[([^\]]+)\]\(([^)\s]+)\)/g)) {
-      p.append(text.slice(at, m.index), link(m[2], m[1]))
+    for (const m of text.matchAll(/\[([^\]]+)\]\(([^)\s]+)\)|\*\*\{\{([^{}]+)\}\}\*\*|\{\{([^{}]+)\}\}|\*\*([^*]+)\*\*/g)) {
+      p.append(text.slice(at, m.index), m[1] ? link(m[2], m[1]) : m[5] ? el('strong', {}, m[5]) : m[3] ? el('strong', {}, value(m[3])) : value(m[4]))
       at = m.index + m[0].length
     }
     p.append(text.slice(at))
@@ -122,11 +130,16 @@ function claimRow(c, before) {
   if (c.restsOn) return row(el('p', { className: 'note' }, 'A conclusion. It holds while all of these hold:'),
     el('ul', { className: 'note' }, ...c.restsOn.map(p => el('li', {}, p.status
       ? el('a', { href: `#${p.article}` }, p.text) : `Claim ${p.article}.${p.n}, removed by its author`, p.status && `: ${p.status.toLowerCase()}`, p.not ? ' (must not hold)' : ''))))
-  const fact = c.fact.slice(c.fact.indexOf(':') + 1)
   const now = c.now === undefined ? 'Nothing has been reported yet.' : `Now ${c.now}, reported at block ${c.reported}.`
   return row(el('p', { className: 'note' }, `Holds while `,
-    c.factID ? link(`${REALM}:f/${c.factID}`, fact) : fact, ` ${OPS[c.op] ?? c.op} ${c.wantFact ? `${c.wantFact.slice(c.wantFact.indexOf(':') + 1)} (${c.want || 'not reported'})` : c.want}. ${now}`,
-    c.left ? ` Goes stale in ${c.left} blocks.` : ''))
+    c.factID ? el('a', { href: `#f/${c.factID}` }, nameOf(c.fact)) : nameOf(c.fact), ` ${OPS[c.op] ?? c.op} ${c.wantFact ? `${nameOf(c.wantFact)} (${c.want || 'not reported'})` : c.op === 'within' ? range(c.want) : c.want}. ${now}`,
+    c.left ? ` Goes stale in ${c.left} blocks.` : ''), since(c))
+}
+
+function since(c) {
+  const text = c.status === 'TRUE' ? `True since block ${c.since}${c.since === c.added ? ', when it was written' : ''}.`
+    : c.status === 'NO LONGER TRUE' ? c.since > c.added ? `It stopped being true at block ${c.since}, ${c.since - c.added} blocks after it was written.` : 'It was already wrong when it was written.' : ''
+  return text && el('p', { className: 'note' }, text)
 }
 
 function tally(claims) {
@@ -183,9 +196,18 @@ function write() {
   field('body', 'Text', { rows: 8, maxLength: 8000 }, 'textarea')
   field('text', 'One claim, in plain words', { maxLength: 200 })
   field('fact', 'The fact behind it', { placeholder: 'gno.land/r/name/realm:fact-name' })
+  const keys = el('datalist', { id: 'keys' }), now = el('p', { className: 'note', role: 'status' })
+  let known = []
+  form.append(keys, now)
+  form.elements.fact.setAttribute('list', 'keys')
+  form.elements.fact.oninput = () => {
+    const f = known.find(f => f.key === form.elements.fact.value)
+    now.textContent = f ? `${nameOf(f.key)} is ${f.value || 'not reported yet'} now. Write {{${f.key}}} in the text to show it live.` : ''
+  }
+  read('json/f').then(facts => { known = facts; keys.append(...facts.map(f => el('option', { value: f.key }, f.value))) }, () => {}) // the field works without the list
   const op = el('select', { name: 'op' }, ...Object.entries(OPS).map(([value, text]) => el('option', { value }, text)))
   form.append(el('label', {}, 'holds while that fact', op))
-  field('want', 'this value, or the key of another fact', {})
+  field('want', 'this value, a range such as 98..102, or the key of another fact', {})
   field('maxAge', 'Goes stale after this many blocks (0 is never)', { type: 'number', min: 0, value: 0 })
   const said = el('p', { className: 'note', role: 'status' })
   const button = action('Publish', said, () => {
@@ -195,7 +217,7 @@ function write() {
   }, () => { location.hash = '' })
   form.onsubmit = e => { e.preventDefault(); button.click() }
   form.append(button, said)
-  return [el('h1', {}, 'Write an article'), el('p', {}, 'Pick a fact from ', link(`${REALM}:f`, 'the list'), ' and copy its key.'), form]
+  return [el('h1', {}, 'Write an article'), el('p', {}, 'Every article needs at least one claim that the chain can check. See ', el('a', { href: '#f' }, 'all facts'), '.'), form]
 }
 
 // follow tells the reader about changes while this page is open. The feed does
@@ -216,39 +238,51 @@ function follow(a) {
 
 function share(a) {
   const q = new URLSearchParams(query ? { net: query, a: a.id } : { a: a.id })
-  const here = `${location.origin}${location.pathname}${query ? `?net=${query}` : ''}#${a.id}`
+  const here = `${location.origin}${location.pathname}${query ? `?net=${query}` : ''}#${a.id}`, check = `${location.origin}/api/check?${q}`
   const badge = `${location.origin}/api/badge?${q}`
   return el('details', { className: 'panel' }, el('summary', {}, 'Put a live badge on your page'),
     el('p', {}, el('img', { src: badge, alt: 'Live status of this article', height: 20 })),
     el('pre', {}, el('code', {}, `[![Kini](${badge})](${here})`)),
-    el('p', { className: 'note' }, 'It shows the worst status among the claims. Add &c=1 for a single claim.'))
+    el('p', { className: 'note' }, 'It shows the worst status among the claims. Add &c=1 for a single claim. ',
+      el('a', { href: check }, 'The same as plain text'), ' for scripts, and as ', el('a', { href: `api/claimreview?${q}` }, 'ClaimReview'), ' for search engines. ',
+      el('a', { href: 'https://github.com/PugarHuda/kini#fail-a-build-when-a-claim-breaks' }, 'A GitHub Action'), ' can fail your build when a claim breaks.'))
 }
 
-let shown = '', last = {}, timer = 0
+let shown = '', shownAt = null, last = {}, timer = 0
+
+// route turns the address into what to read, what to show, and where the same
+// page is on gno.land.
+function route() {
+  const [, kind, id] = /^#(?:(f|by)(?:\/|$))?([\w]*)$/.exec(location.hash) ?? []
+  if (kind === 'f') return /^\d+$/.test(id) ? [`json/f/${id}`, fact, `:f/${id}`] : ['json/f', facts, ':f']
+  if (kind === 'by' && id) return ['json', data => author(data, id), '']
+  return /^\d+$/.test(id) ? [`json/${id}`, article, `:a/${id}`] : ['json', index, '']
+}
 
 async function draw() {
   clearTimeout(timer)
   if (location.hash === '#new') {
     shown = ''
+    shownAt = null
     document.getElementById('source').href = net.web + REALM + ':new'
     page.replaceChildren(...write())
     return
   }
-  const id = /^#(\d+)$/.exec(location.hash)?.[1] ?? ''
-  const path = id ? `json/${id}` : 'json'
-  document.getElementById('source').href = net.web + REALM + (id ? `:a/${id}` : '')
+  const hash = location.hash, [path, show, at] = route()
+  document.getElementById('source').href = net.web + REALM + at
   try {
     const data = await read(path)
-    if (id !== (/^#(\d+)$/.exec(location.hash)?.[1] ?? '') || location.hash === '#new') return // moved on while loading
-    const text = JSON.stringify(id ? data : [data.articles, data.picks])
-    if (path + text !== shown) {
-      page.replaceChildren(...(id ? article(data) : index(data)))
-      shown = path + text
+    if (hash !== location.hash) return // moved on while loading
+    const text = hash + JSON.stringify(path === 'json' ? [data.articles, data.picks] : data)
+    if (text !== shown) {
+      page.replaceChildren(...show(data))
+      shown = text
+      shownAt = hash
     }
     netLabel.textContent = `Live from ${net.name}`
   } catch (err) {
     netLabel.textContent = 'Not connected'
-    if (!shown.startsWith(path)) page.replaceChildren(el('h1', {}, 'Cannot read the chain'), el('p', {}, `${err.message}. This page tries again by itself.`))
+    if (shownAt !== hash) page.replaceChildren(el('h1', {}, 'Cannot read the chain'), el('p', {}, `${err.message}. This page tries again by itself.`))
   }
   clearTimeout(timer)
   timer = setTimeout(draw, 5000)
@@ -260,7 +294,34 @@ function index({ articles, picks = [] }) {
   const first = picks.map(id => articles.find(a => a.id === id)).filter(Boolean)
   return [el('h1', {}, 'Read it while it is true'), el('ul', { className: 'list' }, ...[...first, ...articles.filter(a => !first.includes(a))].map(a =>
     el('li', {}, el('h2', {}, el('a', { href: `#${a.id}` }, a.title)), el('p', { className: 'meta' }, tally(a.claims))))),
-    el('p', {}, el('a', { href: '#new' }, 'Write an article')), demo()]
+    el('p', { className: 'row' }, el('a', { href: '#new' }, 'Write an article'), el('a', { href: '#f' }, 'All facts')), demo()]
+}
+
+// author shows how somebody's claims are doing. There is no score: an author
+// whose claims broke may simply have written about things that change.
+function author({ articles }, who) {
+  const theirs = articles.filter(a => a.author === who)
+  document.title = 'Author · Kini'
+  return [el('h1', {}, 'One author'), el('p', { className: 'meta' }, who),
+    el('p', {}, theirs.length ? `${theirs.length} of the newest articles. Of their claims: ${tally(theirs.flatMap(a => a.claims))}.` : 'None of the newest articles are by this author.'),
+    el('ul', { className: 'list' }, ...theirs.map(a => el('li', {}, el('h2', {}, el('a', { href: `#${a.id}` }, a.title)), el('p', { className: 'meta' }, tally(a.claims)))))]
+}
+
+function facts(list) {
+  document.title = 'Facts · Kini'
+  return [el('h1', {}, 'Facts'), el('p', {}, 'What gno.land realms have reported, newest first.'),
+    el('ul', { className: 'list' }, ...list.map(f => el('li', {}, el('h2', {}, el('a', { href: `#f/${f.id}` }, `${nameOf(f.key)}: ${f.value || 'not reported yet'}`)),
+      el('p', { className: 'meta' }, `${f.key}${f.height ? `, block ${f.height}` : ''}`))))]
+}
+
+function fact(f) {
+  if (!f) return [el('h1', {}, 'No such fact'), el('p', {}, el('a', { href: '#f' }, 'See all facts'))]
+  document.title = `${nameOf(f.key)} · Kini`
+  const source = f.key.slice(0, f.key.indexOf(':')).replace('gno.land', '')
+  return [el('h1', {}, `${nameOf(f.key)}: ${f.value || 'not reported yet'}`),
+    el('p', { className: 'meta' }, f.height ? `Last reported at block ${f.height}. ` : '', 'Kini proves which realm said this, not that it is right. ', link(`${source}$source`, 'Read its code'), '. ', link(`${REALM}:f/${f.id}`, 'What depends on it'), '.'),
+    el('ol', { className: 'list panel' }, ...f.history.map((c, i) => el('li', {}, el('h2', {}, i ? `${f.history[i - 1].value} → ${c.value}` : c.value),
+      el('p', { className: 'meta' }, `${i ? 'Changed' : f.history.length > 29 ? 'Oldest change kept' : 'First reported'} at block ${c.height}${c.note ? `: ${c.note}` : ''}`))).reverse())]
 }
 
 function article(a) {
@@ -270,9 +331,9 @@ function article(a) {
   if (turned.length && following === a.id) new Notification(a.title, { body: turned.map(c => `${c.status}: ${c.text}`).join('\n') })
   last = { id: a.id, status: Object.fromEntries(a.claims.map(c => [c.n, c.status])) }
   document.title = `${a.title} · Kini`
-  return [el('h1', {}, a.title), ...prose(a.body),
+  return [el('h1', {}, a.title), ...prose(a.body, a.live),
     el('ol', { className: 'claims' }, ...a.claims.map(c => claimRow(c, before[c.n]))),
-    el('p', { className: 'meta' }, `Revision ${a.revision}, by ${a.author}`),
+    el('p', { className: 'meta' }, `Revision ${a.revision}, by `, el('a', { href: `#by/${a.author}` }, a.author)),
     el('p', { className: 'row' }, follow(a), el('a', { href: `api/feed?${new URLSearchParams(query ? { net: query, a: a.id } : { a: a.id })}` }, 'Feed'), link(`${at('notes')}:${a.id}`, 'Reader notes')),
     share(a)]
 }

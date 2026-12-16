@@ -1,16 +1,41 @@
-// node web/lib/check.mjs: the badge and the feed, without a network.
+// node web/lib/check.mjs: everything in api/, without a network.
 import assert from 'node:assert/strict'
 import { svg, verdict } from '../api/badge.js'
-import { atom } from '../api/feed.js'
-import { id } from './chain.js'
+import { report } from '../api/check.js'
+import { reviews } from '../api/claimreview.js'
+import { atom, changesOf } from '../api/feed.js'
+import { answer } from '../api/mcp.js'
+import { id, plain, xml } from './chain.js'
 
-const claims = [{ n: 1, status: 'TRUE' }, { n: 2, status: 'STALE' }, { n: 4, status: 'NO LONGER TRUE' }]
+const claims = [{ n: 1, status: 'TRUE', text: 'a\nb', now: '5' }, { n: 2, status: 'STALE', text: 'c' }, { n: 4, status: 'NO LONGER TRUE', text: 'd' }]
 assert.equal(verdict({ claims })[0], '1 of 3 no longer true')
 assert.equal(verdict({ claims }, 1)[0], 'true')
 assert.equal(verdict({ claims }, 3)[0], 'not found')
 assert.equal(verdict(null)[0], 'not found')
 assert.ok(!svg('<script>', '#000').includes('<script>'))
-const feed = atom('https://x/?a=1&b', 'https://w', '/r/k', 'T <b>', [{ fact: 'p:n', factID: 1, from: '<i>', to: '2', note: 'a & b', height: 5, time: '2026-12-16T00:00:00Z' }])
-assert.ok(!feed.includes('<i>') && !feed.includes('<b>') && !/&(?!#\d+;)/.test(feed))
+
+assert.deepEqual(report({ claims }, 1), [200, 'TRUE: a b (now 5)\n'])
+assert.deepEqual([report({ claims })[0], report({ claims }, 2)[0], report({ claims }, 3)[0], report(null)[0]], [409, 409, 404, 404])
+
+const feed = atom('https://x/?a=1&b', 'https://w', '/r/k', 'T <b>', [{ fact: 'p:n', factID: 1, from: '<i>', to: '2￿\u0001', note: 'a & b', height: 5, time: '2026-12-16T00:00:00Z' }])
+assert.ok(!feed.includes('<i>') && !feed.includes('<b>') && !/&(?!#\d+;)/.test(feed) && !/[\u0001￿]/.test(feed))
+assert.equal(xml('\ud800\tx￾'), '�\tx�')
+const fact = { id: 7, key: 'p:n', history: [{ value: '1', height: 3 }, { value: '2', note: 'why', height: 9 }] }
+assert.deepEqual(changesOf(fact), [{ fact: 'p:n', factID: 7, from: '1', to: '2', note: 'why', height: 9 }])
+assert.deepEqual(changesOf({ ...fact, history: fact.history.slice(0, 1) }), [])
+
+assert.equal(plain({ body: '{{a:b}} and {{c:d}}', live: [{ fact: 'a:b', value: '$&' }] }), '$& and (not reported yet)')
+const r = reviews({ title: 'T', author: 'g1x', claims }, 'https://x', '2026-12-16T01:02:03Z')
+assert.deepEqual(r.map(x => [x.claimReviewed, x.reviewRating.ratingValue]), [['a\nb', 5], ['d', 1]])
 for (const [q, want] of [['12', 12], ['0', 0], ['1x', 0], ['-1', 0], ['', 0]]) assert.equal(id(new URL(`https://x/?a=${q}`), 'a'), want)
+
+const ask = (method, params, more = {}) => answer({ jsonrpc: '2.0', id: 1, method, params, ...more }, async (_, path) => path === 'json/2' ? { id: 2, body: '{{a:b}}', live: [{ fact: 'a:b', value: '9' }], claims } : null)
+assert.equal((await ask('initialize', { protocolVersion: '2025-06-18' })).result.protocolVersion, '2025-06-18')
+assert.equal((await ask('tools/list')).result.tools.length, 4)
+assert.equal(JSON.parse((await ask('tools/call', { name: 'read_article', arguments: { article: 2 } })).result.content[0].text).body, '9')
+assert.equal((await ask('tools/call', { name: 'read_article', arguments: { article: '2/../x' } })).result.isError, true)
+assert.equal((await ask('tools/call', { name: 'constructor' })).error.code, -32602)
+assert.equal((await ask('nope')).error.code, -32601)
+assert.equal((await answer([])).error.code, -32600)
+assert.equal(await ask('notifications/initialized', {}, { id: undefined }), null)
 console.log('ok')
