@@ -44,7 +44,7 @@ On the testnet, `v0` to `v2` are earlier versions and `v3` is this code. Mainnet
 - A **claim** is a sentence plus a check: `is`, `is-not`, `at-least` or `at-most`, and an optional maximum age in blocks. `within` checks a range such as `98..102`. A check compares a fact with a value, or with another fact, such as reserves with supply. A **deadline** holds until a date.
 - **Live text**: write `{{<fact key>}}` in an article and readers see the value of that fact now. Every claim also says since which block it has been true, or when it stopped.
 - **Paragraphs that strike themselves out**: write `[claim 2]` in a paragraph and the live reader crosses it out, with the reason, while claim 2 is not TRUE. Numbers are not the only thing that goes out of date; sentences do too.
-- **History**: every version of the text, with what changed, is read back from the transactions themselves. An author can edit, but not quietly.
+- **History**: every version of the text, with what changed, is read back from the transactions themselves. An author can edit, but each version shows up, or a warning that one is missing.
 - A **conclusion** rests on other claims, in any article by any author. When one of them breaks, every conclusion above it becomes UNSUPPORTED. It never becomes false: it may still be right, but nothing supports it. Write `!1.2` for a claim that must not hold. For the same reason, "this conclusion does not hold" is never proven.
 - A **fact page** lists everything that depends on it, through every level of conclusions. An article names the root cause, and `?at=<block>` shows how its claims stood earlier.
 - The **status is never stored**. It is worked out from the fact on every read, so it cannot lag behind the data. Old data is called STALE, not TRUE.

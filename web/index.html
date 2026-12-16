@@ -370,24 +370,33 @@ function author({ articles, height }, who) {
 }
 
 // history reads every change to an article from the transaction index: each
-// call that touched it, with the full text of every version.
+// transaction in which Kini announced a change to it, with the call behind the
+// change when one can be matched, and the full text of every version.
 async function history(id) {
   if (!net.index) throw new Error(`There is no transaction index for the ${net.name}`)
-  const query = `{ getTransactions(where: { success: { eq: true }, block_height: { gt: ${net.from} }, messages: { value: { MsgCall: { pkg_path: { eq: "gno.land${REALM}" } } } } })
-    { hash block_height messages { value { ... on MsgCall { func args } } } response { events { ... on GnoEvent { type pkg_path attrs { key value } } } } } }`
-  const res = await fetch(net.index, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ query }), signal: AbortSignal.timeout(20000) })
-  const out = await res.json()
-  if (!out.data?.getTransactions) throw new Error('The transaction index did not answer')
+  const pkg = `gno.land${REALM}`
+  const where = type => `where: { success: { eq: true }, block_height: { gt: ${net.from} }, response: { events: { GnoEvent: { type: { eq: "${type}" }, pkg_path: { eq: "${pkg}" } } } } }`
+  const fields = '{ hash block_height messages { value { ... on MsgCall { pkg_path func args } } } response { events { ... on GnoEvent { type pkg_path attrs { key value } } } } }'
+  const query = `{ p: getTransactions(${where('ArticlePublished')}) ${fields} e: getTransactions(${where('ArticleEdited')}) ${fields} }`
+  const [res, now] = await Promise.all([
+    fetch(net.index, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ query }), signal: AbortSignal.timeout(20000) }).then(r => r.json()),
+    read(`json/${id}`),
+  ])
+  if (!res.data?.p || !res.data?.e) throw new Error('The transaction index did not answer')
+  const txs = [...new Map([...res.data.p, ...res.data.e].map(tx => [tx.hash, tx])).values()].sort((x, y) => x.block_height - y.block_height)
   const entries = []
-  for (const tx of out.data.getTransactions) {
+  for (const tx of txs) {
+    const calls = tx.messages.map(m => m.value).filter(v => v?.pkg_path === pkg && v.func)
     for (const e of tx.response?.events ?? []) {
       const attr = Object.fromEntries((e.attrs ?? []).map(a => [a.key, a.value]))
-      if (e.pkg_path !== `gno.land${REALM}` || !/^Article(Published|Edited)$/.test(e.type) || attr.article !== String(id)) continue
-      const call = tx.messages.find(m => m.value?.func)?.value ?? {}
-      entries.push({ height: tx.block_height, revision: Number(attr.revision ?? 1), func: call.func ?? 'a script', args: call.args ?? [] })
+      if (e.pkg_path !== pkg || !/^Article(Published|Edited)$/.test(e.type) || attr.article !== String(id)) continue
+      // pair the event with the first unused call that could have caused it
+      const fits = e.type === 'ArticlePublished' ? c => /^Publish(WithClaim)?$/.test(c.func) : c => c.func in DID && String(c.args?.[0]) === String(id)
+      const i = calls.findIndex(fits), call = i < 0 ? null : calls.splice(i, 1)[0]
+      entries.push({ height: tx.block_height, revision: Number(attr.revision ?? 1), func: call?.func ?? null, args: call?.args ?? [] })
     }
   }
-  return { id, entries }
+  return { id, entries, revision: now?.revision ?? 0, body: now?.body }
 }
 
 // diff compares two texts by paragraph, keeping their order.
@@ -411,17 +420,28 @@ const DID = {
   RemoveClaim: a => `Removed claim ${a[1]}`,
 }
 
-function changes({ id, entries }) {
+function changes({ id, entries, revision, body: current }) {
   document.title = 'History · Kini'
-  let text = null
+  let text = null, unknown = false
   const rows = entries.map(e => {
+    if (!e.func) {
+      unknown = true
+      text = null // a later version is shown whole, not compared with an old one
+      return el('li', {}, el('h2', {}, 'Changed by a script or another realm'), el('p', { className: 'meta' }, `Revision ${e.revision}, block ${e.height}. What changed cannot be read here.`))
+    }
     const body = { Publish: e.args[1], PublishWithClaim: e.args[1], Edit: e.args[2] }[e.func]
     const shown = body === undefined ? null : text === null ? el('pre', {}, body) : el('div', { className: 'diff note' }, ...diff(text, body))
     if (body !== undefined) text = body
-    return el('li', {}, el('h2', {}, (DID[e.func] ?? (() => `Called ${e.func}`))(e.args)), el('p', { className: 'meta' }, `Revision ${e.revision}, block ${e.height}`), shown)
+    return el('li', {}, el('h2', {}, DID[e.func](e.args)), el('p', { className: 'meta' }, `Revision ${e.revision}, block ${e.height}`), shown)
   })
+  const found = new Set(entries.map(e => e.revision))
+  const missing = Array.from({ length: revision }, (_, i) => i + 1).filter(r => !found.has(r))
+  const warn = []
+  if (missing.length) warn.push(`Revisions ${missing.join(', ')} are not in the index yet, or were missed.`)
+  if (!unknown && text !== null && current !== undefined && text !== current) warn.push('The newest text found here differs from the text on chain.')
   return [el('h1', {}, `History of article ${id}`),
-    el('p', {}, 'Every change, read from the transactions themselves. An author can change the text, but not without leaving it here. ', el('a', { href: `#${id}` }, 'Back to the article'), '.'),
+    el('p', {}, 'Every change Kini announced, read from the transactions themselves, with the text of each version when the call can be read. ', el('a', { href: `#${id}` }, 'Back to the article'), '.'),
+    ...warn.map(w => el('p', { className: 'why' }, w)),
     rows.length ? el('ol', { className: 'list' }, ...rows.reverse()) : el('p', {}, 'Nothing found. The index may be behind the chain.')]
 }
 
