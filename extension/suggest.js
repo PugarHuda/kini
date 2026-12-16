@@ -3,16 +3,19 @@
 // person decides what becomes a claim. Used by the site, the MCP server and the
 // command line.
 
-// More words for a fact, in English and Indonesian, by its name.
-const WORDS = {
-  validators: 'validator validators', 'registered-names': 'name names registered username usernames namespace namespaces nama terdaftar',
-  'names-open': 'register name names anyone username open daftar nama', 'names-enforced': 'namespace deploy under name names holder owner only',
-  'wrapped-gnot': 'wrapped wugnot gnot', 't1-votes': 't1 vote votes member power suara', 't2-votes': 't2 vote votes member power suara',
-  't3-votes': 't3 vote votes member power suara', 't1-target': 't1 members target least', proposals: 'proposal proposals govdao usulan',
-  'run-allowlist': 'maketx run script scripts allowlist list addresses', 'validator-fee': 'validator operator fee register registering cost biaya',
-  'key-rotation-blocks': 'signing key rotate rotation replace replaced blocks', 'creation-fee-gns': 'pool create creating creation fee cost gns',
-  'withdrawal-fee-bps': 'withdrawal withdraw swap fees collect keeps fee', 'router-fee-bps': 'router swap fee', 'unstaking-fee-bps': 'staking unstaking rewards fee keeps',
-  'gns-per-gnot': 'price gns gnot', 'gnot-in-gns-pool': 'pool gnot liquidity holds', 'coffee-price': 'coffee price costs kopi harga',
+// What a sentence must look like to be about a fact, by the name of the fact: a
+// pattern for the sentence, and one for what follows the number. Without this,
+// any port or version number next to the right word would count.
+const ABOUT = {
+  validators: [/\bvalidator/i, /^\s*(\w+\s+){0,2}validator|^[.,;)]?\s*$/i], 'registered-names': [/\b(regist|username|nama|name)/i, /^\s*(\w+\s+){0,2}(user)?(name|nama)/i],
+  'names-open': [/(?=.*\b(user)?names?\b)(?=.*\b(regist|support|claim))(?=.*\b(can|cannot|can't|anyone|anybody|not|possible|open)\b)|(?=.*\bnama\b)(?=.*daftar)(?=.*\b(bisa|boleh|belum|tidak)\b)/i],
+  'names-enforced': [/\b(only|hanya)\b.*\b(holder|owner|pemilik)\b.*\b(namespace|under|nama|name)\b/i],
+  'wrapped-gnot': [/(?=.*(\bwrap|wugnot))(?=.*\b(supply|total|is wrapped|are wrapped|in all)\b)/i, /^\s*(\w+\s+)?w?u?gnot/i], proposals: [/\bgovdao\b|\bproposal/i, /^\s*(\w+\s+)?proposal/i],
+  't1-votes': [/\bT1\b/, /^\s*(vote|suara)/i], 't2-votes': [/\bT2\b/, /^\s*(vote|suara)/i], 't3-votes': [/\bT3\b/, /^\s*(vote|suara)/i],
+  't1-target': [/\bT1\b.*\b(target|minimum)|\b(target|minimum)\b.*\bT1\b/i, /^\s*(T1\s+)?members/i],
+  'run-allowlist': [/\bmaketx run\b|\ballowlist\b/i, /^\s*(\w+\s+)?address/i], 'validator-fee': [/\bvalidator|\bvaloper/i, /^\s*u?gnot/i], 'key-rotation-blocks': [/\bkey\b/i, /^\s*block/i],
+  'creation-fee-gns': [/\bpool\b/i, /^\s*GNS\b/], 'router-fee-bps': [/\brouter\b/i], 'withdrawal-fee-bps': [/\bwithdraw|fees? (you )?(collect|claim)/i], 'unstaking-fee-bps': [/\bunstak|\bstaking rewards?\b/i],
+  'coffee-price': [/\b(coffee|kopi)\b/i], number: [/\bsandbox\b/i], uses: [/\bsandbox\b/i, /^\s*times/i],
 }
 const DULL = new Set('a an the of in to is are be on at for and or with that this per it as by from you can yang di ke dari dan ini itu adalah'.split(' '))
 
@@ -28,7 +31,7 @@ export function sentences(text) {
 const NUMBER = /(?<![\w.{/-])(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(?:\s?(%|percent\b|persen\b))?(?![\w}/-]|\.\d)/g
 
 function numbersIn(sentence) {
-  return [...sentence.matchAll(NUMBER)].map(m => ({ value: m[1].replace(/,/g, '') + (m[2] ?? ''), percent: !!m[3], at: m.index }))
+  return [...sentence.matchAll(NUMBER)].map(m => ({ value: m[1].replace(/,/g, '') + (m[2] ?? ''), percent: !!m[3], at: m.index, end: m.index + m[0].length }))
 }
 
 // times multiplies a plain decimal by 100 without floats.
@@ -42,7 +45,7 @@ function opBefore(before) {
   const b = before.toLowerCase().slice(-32)
   if (/(at least|minimum(?: of)?|no fewer than|no less than|sedikitnya|minimal|paling sedikit)\s*$/.test(b)) return ['at-least', 0]
   if (/(more than|over|above|lebih dari|di atas)\s*$/.test(b)) return ['at-least', 1]
-  if (/(at most|up to|maximum(?: of)?|no more than|paling banyak|maksimal)\s*$/.test(b)) return ['at-most', 0]
+  if (/(at most|up to|not exceed|maximum(?: of)?|no more than|paling banyak|maksimal)\s*$/.test(b)) return ['at-most', 0]
   if (/(less than|fewer than|below|under|kurang dari|di bawah)\s*$/.test(b)) return ['at-most', -1]
   return ['is', 0]
 }
@@ -53,40 +56,33 @@ export function holds(value, op, want) {
   return op === 'at-least' ? a >= b : a <= b
 }
 
-// suggest returns, for each sentence, the fact that fits it best, with the claim
-// that the sentence makes about it. Sentences with a number that no fact covers
-// come back without a fact.
+// suggest returns, for each sentence, the facts that fit it, with the claim that
+// the sentence makes about them. Sentences with a number that no fact covers come
+// back without a fact.
 export function suggest(text, facts) {
-  const known = facts.filter(f => f.value !== '').map(f => {
-    const name = nameOf(f.key)
-    return { ...f, name, own: new Set(name.split(/[-_.]/)), words: new Set([...name.split(/[-_.]/), ...(WORDS[name] ?? '').split(' ')].filter(Boolean)) }
-  })
-  const out = []
+  const known = facts.filter(f => f.value !== '').map(f => ({ ...f, name: nameOf(f.key) })), out = []
   for (const sentence of sentences(text)) {
-    const words = new Set(wordsOf(sentence)), numbers = numbersIn(sentence)
-    let best = null
+    const words = new Set(wordsOf(sentence)), numbers = numbersIn(sentence), found = []
     for (const f of known) {
-      const hits = [...f.words].filter(w => words.has(w) || words.has(w + 's')).length
-      const named = [...f.own].filter(w => words.has(w) || words.has(w + 's') || words.has(w.replace(/s$/, ''))).length / f.own.size
-      const yes = /^(yes|no)$/.test(f.value), numeric = /^-?\d+(\.\d+)?$/.test(f.value)
-      if (hits < 2 && named < 1) continue
-      let claim = null
-      if (yes) {
-        if (numbers.length) continue
-        claim = { op: 'is', want: /\b(not|no longer|cannot|can't|never|nobody|tidak|belum)\b/i.test(sentence) ? 'no' : 'yes' }
-      } else if (numeric && numbers.length) {
-        const bps = f.name.endsWith('-bps')
-        const usable = numbers.filter(n => n.percent === bps || (bps && /basis points?/i.test(sentence)))
-        if (!usable.length) continue
-        const n = usable.map(n => ({ ...n, value: n.percent && bps ? times100(n.value) : n.value })).sort((a, b) => Math.abs(a.value - f.value) - Math.abs(b.value - f.value))[0]
-        const [op, shift] = opBefore(sentence.slice(0, n.at))
-        claim = { op, want: shift && !n.value.includes('.') ? String(Number(n.value) + shift) : n.value }
-      } else continue
-      const score = hits + 2 * named
-      if (!best || score > best.score) best = { score, claim, f }
+      const about = ABOUT[f.name]
+      // a fact without a pattern needs every word of its name in the sentence
+      if (about ? !about[0].test(sentence) : !f.name.split(/[-_.]/).every(w => words.has(w) || words.has(`${w}s`) || words.has(w.replace(/s$/, '')))) continue
+      if (/^(yes|no)$/.test(f.value)) {
+        if (about && !numbers.length) found.push({ f, op: 'is', want: /\b(not|no longer|cannot|can't|never|nobody|tidak|belum)\b/i.test(sentence) ? 'no' : 'yes' })
+        continue
+      }
+      if (!/^-?\d+(\.\d+)?$/.test(f.value)) continue
+      const bps = f.name.endsWith('-bps')
+      for (const n of numbers) {
+        if (bps !== n.percent && !(bps && /^\s*(basis points?|bps)/i.test(sentence.slice(n.end)))) continue
+        if (about?.[1] && !about[1].test(sentence.slice(n.end))) continue
+        const value = n.percent && bps ? times100(n.value) : n.value, [op, shift] = opBefore(sentence.slice(0, n.at))
+        found.push({ f, op, want: shift && !value.includes('.') ? String(Number(value) + shift) : value })
+        break
+      }
     }
-    if (best) out.push({ sentence, fact: best.f.key, factID: best.f.id, now: best.f.value, ...best.claim, holds: holds(best.f.value, best.claim.op, best.claim.want) })
-    else if (numbers.length) out.push({ sentence })
+    for (const { f, op, want } of found.slice(0, 3)) out.push({ sentence, fact: f.key, factID: f.id, now: f.value, op, want, holds: holds(f.value, op, want) })
+    if (!found.length && numbers.length) out.push({ sentence })
   }
   return out
 }
