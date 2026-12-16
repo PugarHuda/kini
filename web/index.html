@@ -390,18 +390,25 @@ async function history(id) {
     // A script, or a call into another realm, can reach Kini in ways the index
     // does not show, so nothing in such a transaction is attributed.
     const plain = values.every(v => v.pkg_path === pkg && v.func in DID)
-    const calls = plain ? [...values] : []
+    const calls = plain ? [...values] : [], mine = []
+    const same = (arg, article) => /^-?\d+$/.test(String(arg ?? '').trim()) && BigInt(String(arg).trim()) === BigInt(article) // as the chain reads it
+    let lost = !plain
     for (const e of tx.response?.events ?? []) {
       if (e.pkg_path !== pkg || !/^Article(Published|Edited)$/.test(e.type)) continue
       const attr = Object.fromEntries((e.attrs ?? []).map(a => [a.key, a.value]))
+      if (!/^\d+$/.test(attr.article ?? '')) { lost = true; continue }
       // pair every Kini event, ours or not, with the first unused call that could
       // have caused it, so the pairs stay in step
-      const fits = e.type === 'ArticlePublished' ? c => /^Publish(WithClaim)?$/.test(c.func) : c => !/^Publish/.test(c.func) && String(c.args?.[0]) === attr.article
+      const fits = e.type === 'ArticlePublished' ? c => /^Publish(WithClaim)?$/.test(c.func) : c => !/^Publish/.test(c.func) && same(c.args?.[0], attr.article)
       const i = calls.findIndex(fits), call = i < 0 ? null : calls.splice(i, 1)[0]
+      if (!call) lost = true
       // PublishWithClaim also adds its claim, which Kini announces as an edit
       if (call?.func === 'PublishWithClaim') calls.splice(i, 0, { func: 'AddClaim', args: [attr.article, call.args[2]] })
-      if (attr.article === String(id)) entries.push({ height: tx.block_height, revision: Number(attr.revision ?? 1), func: call?.func ?? null, args: call?.args ?? [] })
+      if (attr.article === String(id)) mine.push({ height: tx.block_height, revision: Number(attr.revision ?? 1), func: call?.func ?? null, args: call?.args ?? [] })
     }
+    // fail closed: if anything in the transaction did not pair up, trust none of it
+    if (lost || calls.length) for (const m of mine) Object.assign(m, { func: null, args: [] })
+    entries.push(...mine)
   }
   return { id, entries, revision: now?.revision ?? 0, body: now?.body }
 }
