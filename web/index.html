@@ -386,14 +386,21 @@ async function history(id) {
   const txs = [...new Map([...res.data.p, ...res.data.e].map(tx => [tx.hash, tx])).values()].sort((x, y) => x.block_height - y.block_height)
   const entries = []
   for (const tx of txs) {
-    const calls = tx.messages.map(m => m.value).filter(v => v?.pkg_path === pkg && v.func)
+    const values = tx.messages.map(m => m.value ?? {})
+    // A script, or a call into another realm, can reach Kini in ways the index
+    // does not show, so nothing in such a transaction is attributed.
+    const plain = values.every(v => v.pkg_path === pkg && v.func in DID)
+    const calls = plain ? [...values] : []
     for (const e of tx.response?.events ?? []) {
+      if (e.pkg_path !== pkg || !/^Article(Published|Edited)$/.test(e.type)) continue
       const attr = Object.fromEntries((e.attrs ?? []).map(a => [a.key, a.value]))
-      if (e.pkg_path !== pkg || !/^Article(Published|Edited)$/.test(e.type) || attr.article !== String(id)) continue
-      // pair the event with the first unused call that could have caused it
-      const fits = e.type === 'ArticlePublished' ? c => /^Publish(WithClaim)?$/.test(c.func) : c => c.func in DID && String(c.args?.[0]) === String(id)
+      // pair every Kini event, ours or not, with the first unused call that could
+      // have caused it, so the pairs stay in step
+      const fits = e.type === 'ArticlePublished' ? c => /^Publish(WithClaim)?$/.test(c.func) : c => !/^Publish/.test(c.func) && String(c.args?.[0]) === attr.article
       const i = calls.findIndex(fits), call = i < 0 ? null : calls.splice(i, 1)[0]
-      entries.push({ height: tx.block_height, revision: Number(attr.revision ?? 1), func: call?.func ?? null, args: call?.args ?? [] })
+      // PublishWithClaim also adds its claim, which Kini announces as an edit
+      if (call?.func === 'PublishWithClaim') calls.splice(i, 0, { func: 'AddClaim', args: [attr.article, call.args[2]] })
+      if (attr.article === String(id)) entries.push({ height: tx.block_height, revision: Number(attr.revision ?? 1), func: call?.func ?? null, args: call?.args ?? [] })
     }
   }
   return { id, entries, revision: now?.revision ?? 0, body: now?.body }
@@ -431,7 +438,7 @@ function changes({ id, entries, revision, body: current }) {
     }
     const body = { Publish: e.args[1], PublishWithClaim: e.args[1], Edit: e.args[2] }[e.func]
     const shown = body === undefined ? null : text === null ? el('pre', {}, body) : el('div', { className: 'diff note' }, ...diff(text, body))
-    if (body !== undefined) text = body
+    if (body !== undefined) [text, unknown] = [body, false] // a full text is known again
     return el('li', {}, el('h2', {}, DID[e.func](e.args)), el('p', { className: 'meta' }, `Revision ${e.revision}, block ${e.height}`), shown)
   })
   const found = new Set(entries.map(e => e.revision))
