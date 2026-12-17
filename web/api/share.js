@@ -1,14 +1,14 @@
 // GET /s/2 (or /api/share?a=2): the address to post on social media. Crawlers
 // read the title, the status and a picture in its colour; people are sent on to
 // the article.
-import { byline, id, netOf, read, OURS, username, xml } from '../lib/chain.js'
+import { byline, id, netOf, read, AUTHORS, username, xml } from '../lib/chain.js'
 import { wordFor } from '../lib/story.js'
 import { verdict } from './badge.js'
 
 export function sharePage(article, origin, href, query = '') {
   const [text] = verdict(article, 0)
   const title = article ? `${article.title} · Kini: ${text}` : 'Kini'
-  const about = article ? (OURS.has(article.author) ? '' : `By ${byline(article)}, not by Kini. `) + article.claims.slice(0, 3).map(c => `${wordFor(c).toUpperCase()}: ${c.text}`).join(' · ') : 'Articles that know when they stop being true'
+  const about = article ? (AUTHORS.has(article.author) ? '' : `By ${byline(article)}, not by Kini. `) + article.claims.slice(0, 3).map(c => `${wordFor(c).toUpperCase()}: ${c.text}`).join(' · ') : 'Articles that know when they stop being true'
   const t = xml(title), d = xml(about), img = article ? `${origin}/api/og?${query}` : `${origin}/og/none.png`
   const oembed = `${origin}/api/oembed?url=${encodeURIComponent(`${origin}/s/${article?.id}${query.includes('net=') ? `?${query.split('&').find(q => q.startsWith('net='))}` : ''}`)}`
   return `<!doctype html><html lang="en"><meta charset="utf-8"><title>${t}</title>` +
@@ -25,7 +25,7 @@ export async function GET(request) {
   let article = null
   try { // the visitor is sent on anyway
     article = a ? await read(netOf(url), `json/${a}`) : null
-    if (article && !OURS.has(article.author)) article.name = await username(netOf(url), article.author)
+    if (article && !AUTHORS.has(article.author)) article.name = await username(netOf(url), article.author)
   } catch {}
   return new Response(sharePage(article, url.origin, href, `a=${a}${net === 'main' || net === 'onyx' ? `&net=${net}` : ''}`), { headers: {
     'content-type': 'text/html; charset=utf-8',

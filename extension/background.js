@@ -6,8 +6,8 @@ const NETS = {
 }
 
 const TRUSTED = ['sources', 'govern', 'pools', 'cafe'] // our own realms: anybody can report facts with their names
-// Anybody can publish, so the panel lists only our articles. The same list as OURS in web/lib/chain.js.
-const OURS = new Set(['g15qvlxrwtsh86nwj5rwzdyyqlaxnkcewnujlzlx', 'g1j5vqxwepe29vm3u8rj2ct3a8pxvc23352q67jc', 'g1m0qg6dnxh9ttqmhlufqlh47qrjt5tgcdx42dm2', 'g1cdzl5gfmr6fxfe3pp0vjfv9dq76q5f22ugljm5'])
+// Anybody can publish, so the panel lists only our articles. The same list as AUTHORS in web/lib/chain.js.
+const AUTHORS = new Set(['g15qvlxrwtsh86nwj5rwzdyyqlaxnkcewnujlzlx', 'g1m0qg6dnxh9ttqmhlufqlh47qrjt5tgcdx42dm2', 'g1cdzl5gfmr6fxfe3pp0vjfv9dq76q5f22ugljm5'])
 
 // names says whether a body links to this page itself, not to a page below it.
 const names = (body, page) => new RegExp(page.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\w/.-])').test(body)
@@ -23,7 +23,7 @@ async function load(page) {
   const name = (await chrome.storage.sync.get({ net: 'main' })).net, net = NETS[name] ?? NETS.main
   const [facts, index] = await Promise.all([Promise.all(TRUSTED.map(n => read(net, `json/f?of=gno.land/r/nym-kiniapp001/${n}/${net.v}`))).then(lists => lists.flat()), read(net, 'json')])
   const full = await Promise.all(index.articles.slice(0, 30).map(a => read(net, `json/${a.id}`)))
-  return { facts, site: net.site, articles: full.filter(a => OURS.has(a.author) && names(a.body, page)).map(a => ({ id: a.id, title: a.title, claims: a.claims.map(c => ({ text: c.text, status: c.status })) })) }
+  return { facts, site: net.site, articles: full.filter(a => AUTHORS.has(a.author) && names(a.body, page)).map(a => ({ id: a.id, title: a.title, claims: a.claims.map(c => ({ text: c.text, status: c.status })) })) }
 }
 
 chrome.runtime.onMessage.addListener((message, _, reply) => {

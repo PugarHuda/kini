@@ -8,10 +8,13 @@ const DEFAULT_NET = 'main' // also in index.html
 
 // The wallet that deployed Kini and wrote most of its articles.
 export const TEAM = 'g15qvlxrwtsh86nwj5rwzdyyqlaxnkcewnujlzlx'
-// Everything that acts for us: that wallet, a test wallet, and our office realm,
-// which published an article itself (v0 on mainnet, v5 on Onyx). Anybody can
-// publish, so previews and alarms trust only these, and none of them is a user.
-export const OURS = new Set([TEAM, 'g1j5vqxwepe29vm3u8rj2ct3a8pxvc23352q67jc', 'g1m0qg6dnxh9ttqmhlufqlh47qrjt5tgcdx42dm2', 'g1cdzl5gfmr6fxfe3pp0vjfv9dq76q5f22ugljm5'])
+// AUTHORS are trusted to speak for Kini in previews, search results and alarms:
+// that wallet, and our office realm, which published one article when it was
+// deployed and can publish no more (v0 on mainnet, v5 on Onyx).
+export const AUTHORS = new Set([TEAM, 'g1m0qg6dnxh9ttqmhlufqlh47qrjt5tgcdx42dm2', 'g1cdzl5gfmr6fxfe3pp0vjfv9dq76q5f22ugljm5'])
+// OURS is everybody who does not count as a user. The test wallet is here only:
+// its key is handled loosely, so nothing it publishes may pass for Kini's.
+export const OURS = new Set([...AUTHORS, 'g1j5vqxwepe29vm3u8rj2ct3a8pxvc23352q67jc'])
 
 export const netNamed = name => NETS[Object.hasOwn(NETS, name ?? '') ? name : DEFAULT_NET]
 export const netOf = url => netNamed(url.searchParams.get('net'))

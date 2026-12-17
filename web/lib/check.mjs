@@ -10,7 +10,7 @@ import { atom, changesOf } from '../api/feed.js'
 import { answer } from '../api/mcp.js'
 import { oembed, target } from '../api/oembed.js'
 import { diagnose } from '../api/health.js'
-import { byline, id, OURS, plain, readIndex, TEAM, username, xml } from './chain.js'
+import { AUTHORS, byline, id, OURS, plain, readIndex, TEAM, username, xml } from './chain.js'
 import { conclude, evaluate, events, margin, minus, whatIf, wordFor } from './story.js'
 import { holds, sentences, suggest } from './suggest.js'
 
@@ -70,7 +70,12 @@ assert.equal(asked, 2)
 const office = 'g1m0qg6dnxh9ttqmhlufqlh47qrjt5tgcdx42dm2'
 assert.ok(!sharePage({ ...evil, author: office }, 'https://o', 'h').includes('not by Kini'))
 assert.equal(reviews({ title: 'T', author: office, claims }, 'https://x', '2026-12-16T01:02:03Z').length > 0, true)
-for (const who of OURS) assert.ok(readFileSync(new URL('../../extension/background.js', import.meta.url), 'utf8').includes(who))
+for (const who of AUTHORS) assert.ok(readFileSync(new URL('../../extension/background.js', import.meta.url), 'utf8').includes(who))
+// the test wallet is no user, but it does not speak for Kini either
+const tester = [...OURS].filter(w => !AUTHORS.has(w))
+assert.equal(tester.length, 1)
+assert.ok(sharePage({ ...evil, author: tester[0] }, 'https://o', 'h').includes('not by Kini'))
+assert.deepEqual(reviews({ title: 'T', author: tester[0], claims }, 'https://x', '2026-12-16T01:02:03Z'), [])
 // a stranger is named by username when there is one, and never as Kini
 assert.ok(sharePage({ ...evil, author: 'g1manfred47kzduec920z88wfr64ylksmdcedlf5', name: 'moul' }, 'https://o', 'h').includes('By @moul, not by Kini.'))
 assert.equal(byline({ author: 'g1manfred47kzduec920z88wfr64ylksmdcedlf5' }, true), 'g1manfred47k…')
