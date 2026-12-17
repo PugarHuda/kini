@@ -69,6 +69,22 @@ await page.locator('main input[type=range]').evaluate(r => { r.value = 0; r.disp
 await page.waitForTimeout(3000)
 check(/Block \d+/.test(await page.locator('main details').first().textContent()), 'replay shows an earlier block')
 
+// The author is shown by the username they registered on gno.land.
+await heading('#8')
+await page.waitForFunction(() => /@nym-kiniapp001/.test(document.querySelector('main').textContent), null, { timeout: 15000 }).catch(() => {})
+check(/@nym-kiniapp001/.test(await page.locator('main').textContent()), 'the author is shown by username')
+
+// A reader who comes back sees which claims changed since their last visit.
+await page.evaluate(() => localStorage.setItem('seen https://rpc.gno.land 8', JSON.stringify({ status: { 1: 'NO LONGER TRUE', 2: 'UNSUPPORTED' }, at: Date.now() - 86400000 })))
+await heading('#8')
+check(/(Since your last visit|Sejak kunjunganmu terakhir).*(claim|klaim) 1/.test(await page.locator('main').textContent()) && await page.locator('main li.fresh').count() > 0, 'a returning reader sees what changed since their visit')
+
+// The search on the front page reads the claims, not only the titles.
+await heading('#')
+await page.locator('main input[type=search]').fill('calm')
+const shown = await page.locator('main ul.list').first().locator(':scope > li:visible').allTextContents()
+check(shown.length === 1 && /Break this article/.test(shown[0]), `searching a word of a claim finds its article (${shown.length} shown)`)
+
 check(!thrown.length, `no errors thrown${thrown.length ? `: ${thrown.join(' | ')}` : ''}`)
 await browser.close()
 server?.close()
