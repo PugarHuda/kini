@@ -41,3 +41,12 @@ jobs:
         working-directory: gno
       - run: scripts/test.sh
         env: { GNOROOT: "${{ github.workspace }}/gno", GNO: "${{ runner.temp }}/gno" }
+
+  # The site in a real browser, reading mainnet: every page renders and the
+  # tools that need no wallet answer.
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm i --no-save playwright@1.66.0 && npx playwright install --with-deps chromium
+      - run: node scripts/e2e.mjs

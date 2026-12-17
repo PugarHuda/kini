@@ -12,6 +12,7 @@ Before you send a change:
 ```sh
 node web/lib/check.mjs && node cli/check.mjs
 GNOROOT=/path/to/gno scripts/test.sh   # if you touched a realm
+node scripts/e2e.mjs                   # if you touched the site; needs playwright
 ```
 
 Two rules decide most questions. Kini never calls code of other people, so sources push and the core does not pull. And it never shows something old as if it were live: when the chain does not answer, the page says so.
