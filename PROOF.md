@@ -20,6 +20,8 @@ You do not have to trust this file: `npx github:PugarHuda/kini prove 8 > proof.j
 | The same bot ran it again 12 hours later, and this time the data had moved: `registered-names` went from 181 to 183, and the claims that rest on it were judged by the new number. Nobody on the Kini side sent anything | 2340783 | `BPeYkODvYVBFvKBBwxsMRWyuNg95koCUGPW9LHuBNeI=` |
 | The sandbox number set to 11 again, this time from the site's "Ubah" button by a fresh Adena 1.24.1 wallet, `g1j5vqxwepe29vm3u8rj2ct3a8pxvc23352q67jc`, signed in the Adena popup. The same claim and conclusion broke. It is a test wallet we made and funded, so it is not counted as an outside user | 2352267 | `yh43yY09R3XU917oYOWdSOJwIcRzY5jr/1sfvFelwGg=` |
 | Set back to 7 from the same button and wallet. Both came back true | 2352306 | `Xk4Rm5oeRXjFZ6izQDv+uHLi/0YFD8q5vFX2Agab7qA=` |
+| Alerts through Bellcote, a notifier by another team. Its builder watched only `sandbox/v0:number` with the per-fact watch they added for Kini; we set the number to 11. Each `Set` also changes `sandbox/v0:uses`. Their bot sent one alert a few seconds after the block, and none for `uses` | 2353235 | `0Cd/6eCJdiohafEiKViqvcDdfktTCe48A15njdoH7D8=` |
+| Set back to 7: a second alert, again only for `number` | 2353256 | `5nClcc4Ux+fujkrB54qRpNyHN6lxQU+eti+jlbyeUW8=` |
 
 To watch the sandbox number change without a wallet, open [article 8](https://kini-live.vercel.app/#8) and press Play, or read it as it stood in [block 2329645](https://gno.land/r/nym-kiniapp001/kini/v0:a/8?at=2329645).
 
