@@ -10,7 +10,7 @@ import { atom, changesOf } from '../api/feed.js'
 import { answer } from '../api/mcp.js'
 import { oembed, target } from '../api/oembed.js'
 import { diagnose } from '../api/health.js'
-import { id, plain, readIndex, TEAM, xml } from './chain.js'
+import { byline, id, plain, readIndex, TEAM, xml } from './chain.js'
 import { conclude, evaluate, events, margin, minus, whatIf, wordFor } from './story.js'
 import { holds, sentences, suggest } from './suggest.js'
 
@@ -56,6 +56,11 @@ assert.ok(card(evil, 0, 'x').includes('#c8102e'))
 assert.ok(card(null, 0, 'x').includes('No such article'))
 assert.ok(sharePage(evil, 'https://o', 'https://o/#1', 'a=1&net=main').includes('content="https://o/api/og?a=1&#38;net=main"'))
 assert.ok(sharePage(null, 'https://o', 'h').includes('/og/none.png'))
+// a stranger is named by username when there is one, and never as Kini
+assert.ok(sharePage({ ...evil, author: 'g1manfred47kzduec920z88wfr64ylksmdcedlf5', name: 'moul' }, 'https://o', 'h').includes('By @moul, not by Kini.'))
+assert.equal(byline({ author: 'g1manfred47kzduec920z88wfr64ylksmdcedlf5' }, true), 'g1manfred47k…')
+assert.equal(byline({ author: 'g1manfred47kzduec920z88wfr64ylksmdcedlf5', name: '<b>' }), '@<b>')
+assert.ok(sharePage({ ...evil, author: 'g1manfred47kzduec920z88wfr64ylksmdcedlf5', name: '<b>' }, 'https://o', 'h').includes('By @&#60;b&#62;'))
 
 assert.deepEqual(lasting([{ author: 'g1x', claims: [{ status: 'TRUE', since: 90 }, { status: 'TRUE', since: 70 }, { status: 'STALE', since: 1 }] }], 100, 'g1x')[0], '2 claims true for 20 blocks on average')
 assert.equal(lasting([], 100, 'g1x')[0], 'no true claims')

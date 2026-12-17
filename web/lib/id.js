@@ -3,7 +3,7 @@
 export default {
   // menu and lists
   'Articles': 'Artikel', 'Status': 'Status', 'Facts': 'Fakta', 'Check a text': 'Periksa teks', 'Write': 'Tulis',
-  'Read it while it is true': 'Baca selagi masih benar', 'Search titles': 'Cari judul', 'Search titles and claims': 'Cari judul dan klaim', 'Since your last visit on {0}, claims that changed: {1}.': 'Sejak kunjunganmu terakhir pada {0}, klaim yang berubah: {1}.', 'changed': 'berubah', 'Search facts': 'Cari fakta', 'Search claims': 'Cari klaim',
+  'Read it while it is true': 'Baca selagi masih benar', 'Search titles': 'Cari judul', 'Search titles and claims': 'Cari judul dan klaim', 'Since your last visit on {0}, claims that changed: {1}.': 'Sejak kunjunganmu terakhir pada {0}, klaim yang berubah: {1}.', 'changed': 'berubah', 'about': 'sekitar', 'just now': 'baru saja', 'Search facts': 'Cari fakta', 'Search claims': 'Cari klaim',
   'Articles that claim nothing:': 'Artikel tanpa klaim:', 'No articles yet': 'Belum ada artikel', 'Write the first one': 'Tulis yang pertama',
   'See all articles': 'Lihat semua artikel', 'No such article': 'Artikel tidak ditemukan', 'No such fact': 'Fakta tidak ditemukan', 'See all facts': 'Lihat semua fakta',
   'What gno.land realms have reported, newest first.': 'Yang dilaporkan realm di gno.land, dari yang terbaru.', 'not reported yet': 'belum dilaporkan',

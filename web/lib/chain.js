@@ -64,6 +64,22 @@ export async function readIndex(net, get = read) {
   return index
 }
 
+// username is the name that an address registered on gno.land, or null. It never
+// throws: a preview without the name is still right.
+export async function username(net, addr) {
+  if (!/^g1[a-z0-9]{38}$/.test(addr)) return null
+  try {
+    const data = '0x' + Buffer.from(`gno.land/r/sys/users.ResolveAddress("${addr}")`).toString('hex')
+    const res = await fetch(`${net.rpc}/abci_query?path=%22vm/qeval%22&data=${data}`, { signal: AbortSignal.timeout(5000) })
+    const out = Buffer.from((await res.json()).result?.response?.ResponseBase?.Data ?? '', 'base64').toString('utf8')
+    return /\("([^"]+)" string\),\(false bool\)/.exec(out)?.[1] ?? null
+  } catch { return null }
+}
+
+// byline names the author of an article that is not ours: by username when there
+// is one, because people read a name and skim an address.
+export const byline = (a, short) => a.name ? `@${a.name}` : short ? `${a.author.slice(0, 12)}…` : a.author
+
 export async function blockTime(net, height) {
   const key = `${net.rpc} ${Number(height)}` // the time of a block never changes
   if (!times.has(key)) {

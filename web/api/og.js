@@ -1,7 +1,7 @@
 // GET /api/og?a=7: the preview picture of a shared link, with the title and the
 // status. If anything goes wrong it falls back to a plain picture in og/.
 import { ImageResponse } from '@vercel/og'
-import { id, netOf, read, TEAM } from '../lib/chain.js'
+import { byline, id, netOf, read, TEAM, username } from '../lib/chain.js'
 import { wordFor } from '../lib/story.js'
 import { verdict } from './badge.js'
 
@@ -20,7 +20,7 @@ export function picture(article) {
     box({ width: 1032, height: 510, margin: '60px 72px', flexDirection: 'column', justifyContent: 'space-between' },
       box({ justifyContent: 'space-between', fontSize: 40 }, box({ alignItems: 'center', fontWeight: 700 }, { type: 'img', props: { src: LOGO, width: 50, height: 52, style: { marginRight: 20 } } }, 'Kini',
         // in the header, where no text from the chain can push it out of the picture
-        article.author === TEAM ? null : box({ fontSize: 22, fontWeight: 400, color: '#9aa8c0', marginLeft: 20 }, `by ${article.author.slice(0, 12)}…, not by Kini`)), box({ color: tint }, text)),
+        article.author === TEAM ? null : box({ fontSize: 22, fontWeight: 400, color: '#9aa8c0', marginLeft: 20 }, `by ${byline(article, true)}, not by Kini`)), box({ color: tint }, text)),
       box({ fontSize: article.title.length > 60 ? 58 : 72, lineHeight: 1.15, maxHeight: 205, overflow: 'hidden' }, article.title),
       box({ flexDirection: 'column' }, ...claims)))
 }
@@ -28,7 +28,8 @@ export function picture(article) {
 export async function GET(request) {
   const url = new URL(request.url), a = id(url, 'a')
   try {
-    const article = a ? await read(netOf(url), `json/${a}`) : null
+    const net = netOf(url), article = a ? await read(net, `json/${a}`) : null
+    if (article && article.author !== TEAM) article.name = await username(net, article.author)
     const drawn = new ImageResponse(picture(article), { width: 1200, height: 630 })
     return new Response(await drawn.arrayBuffer(), { headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=300, s-maxage=300' } })
   } catch { return Response.redirect(`${url.origin}/og/none.png`, 302) }

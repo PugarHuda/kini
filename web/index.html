@@ -122,6 +122,26 @@ async function ask(kind, query) {
 }
 const read = async (path, realm = REALM) => JSON.parse(await ask('qrender', `gno.land${realm}:${path}`))
 
+// tip is the newest block, read at most every 20 seconds, so that a block can also
+// be said as a time. Both networks make about 23,000 blocks a day (measured over
+// 100,000 blocks in December 2026), so the time is only "about".
+// ponytail: one rate for both networks; read block times if they drift apart.
+let tip = 0, tipAt = 0
+const BLOCKS_A_DAY = 23000
+async function height() {
+  if (Date.now() - tipAt < 20000) return
+  tipAt = Date.now()
+  const res = await fetch(`${net.rpc}/status`, { signal: AbortSignal.timeout(8000) })
+  tip = Number((await res.json()).result?.sync_info?.latest_block_height) || tip
+}
+function ago(h) {
+  if (!tip || !h || h > tip) return ''
+  const s = (tip - h) * 86400 / BLOCKS_A_DAY
+  const [n, unit] = s < 90 ? [0] : s < 5400 ? [Math.round(s / 60), 'minute'] : s < 129600 ? [Math.round(s / 3600), 'hour'] : [Math.round(s / 86400), 'day']
+  return n ? `${tr('about')} ${new Intl.RelativeTimeFormat(lang, { numeric: 'always' }).format(-n, unit)}` : tr('just now')
+}
+const agoSentence = h => { const t = ago(h); return t ? ` ${t[0].toUpperCase()}${t.slice(1)}.` : '' }
+
 // who links to what somebody wrote, by the username they registered on gno.land
 // when they have one, and by their address until the node has answered.
 const usernames = new Map()
@@ -219,7 +239,7 @@ function claimRow(c, before) {
   if (c.restsOn) return row(ui('p', { className: 'note' }, 'A conclusion. It holds while all of these hold:'),
     el('ul', { className: 'note' }, ...c.restsOn.map(p => el('li', {}, p.status
       ? el('a', { href: `#${p.article}` }, p.text) : say('Claim {0}, removed by its author', `${p.article}.${p.n}`), p.status && `: ${tr(p.status.toLowerCase())}`, p.not ? ` ${tr('(must not hold)')}` : ''))))
-  const now = c.now === undefined ? tr('Nothing has been reported yet.') : say('Now {0}, reported at block {1}.', c.now, c.reported)
+  const now = c.now === undefined ? tr('Nothing has been reported yet.') : say('Now {0}, reported at block {1}.', c.now, c.reported) + agoSentence(c.reported)
   return row(el('p', { className: 'note' }, `${tr('Holds while')} `,
     c.factID ? el('a', { href: `#f/${c.factID}` }, nameOf(c.fact)) : nameOf(c.fact), ` ${tr(OPS[c.op] ?? c.op)} ${c.wantFact ? `${nameOf(c.wantFact)} (${c.want || 'not reported'})` : c.op === 'within' ? range(c.want) : c.want}. ${now}`,
     c.left ? ` ${say('Goes stale in {0} blocks.', c.left)}` : ''), c.note && el('p', { className: 'note' }, `${tr('Why it changed:')} ${c.note}`), room(c), since(c), c.since && again(c.fact))
@@ -238,7 +258,7 @@ function since(c) {
   if (c.since === undefined) return null // a look at the past
   const text = c.status === 'TRUE' ? say(c.since === c.added ? 'True since block {0}, when it was written.' : 'True since block {0}.', c.since)
     : c.status === 'NO LONGER TRUE' ? wordFor(c) === 'no longer true' && c.since > c.added ? say('It stopped being true at block {0}, {1} blocks after it was written.', c.since, c.since - c.added) : tr('It was not true when it was written.') : ''
-  return text && el('p', { className: 'note' }, text)
+  return text && el('p', { className: 'note' }, text + agoSentence(c.since))
 }
 
 function tally(claims) {
@@ -415,7 +435,7 @@ async function draw() {
   const hash = location.hash, [path, show, at, light] = route()
   document.getElementById('source').href = net.web + REALM + at
   try {
-    const data = await (typeof path === 'function' ? path() : read(path))
+    const [data] = await Promise.all([typeof path === 'function' ? path() : read(path), height().catch(() => {})])
     if (hash !== location.hash) return // moved on while loading
     const text = hash + JSON.stringify(light ? [data.articles, data.picks] : data)
     // do not take away a field in use, or the past that somebody is looking at
@@ -589,7 +609,7 @@ function changes({ id, entries, revision, body: current }) {
 function facts(list) {
   document.title = 'Facts · Kini'
   const rows = el('ul', { className: 'list' }, ...list.map(f => el('li', {}, el('h2', {}, el('a', { href: `#f/${f.id}` }, `${nameOf(f.key)}: ${f.value || tr('not reported yet')}`)),
-    el('p', { className: 'meta' }, el('a', { href: `#r/${realmOf(f.key).slice(3)}` }, realmOf(f.key)), f.height ? `, block ${f.height}` : ''))))
+    el('p', { className: 'meta' }, el('a', { href: `#r/${realmOf(f.key).slice(3)}` }, realmOf(f.key)), f.height ? `, block ${f.height}${ago(f.height) && `, ${ago(f.height)}`}` : ''))))
   return [ui('h1', {}, 'Facts'), ui('p', {}, 'What gno.land realms have reported, newest first.'), finder(rows, 'Search facts'), rows]
 }
 
@@ -604,7 +624,7 @@ function fact(f) {
   document.title = `${nameOf(f.key)} · Kini`
   const source = f.key.slice(0, f.key.indexOf(':')).replace('gno.land', '')
   return [el('h1', {}, `${nameOf(f.key)}: ${f.value || tr('not reported yet')}`),
-    ui('p', { className: 'meta' }, f.height ? `${say('Last reported at block {0}.', f.height)} ` : '', 'Kini proves which realm said this, not that it is right. ', link(`${source}$source`, tr('Read its code')), '. ', link(`${REALM}:f/${f.id}`, tr('What depends on it')), '. ', ui('a', { href: `#r/${source.slice(3)}` }, 'More from this realm'), '.'),
+    ui('p', { className: 'meta' }, f.height ? `${say('Last reported at block {0}.', f.height)}${agoSentence(f.height)} ` : '', 'Kini proves which realm said this, not that it is right. ', link(`${source}$source`, tr('Read its code')), '. ', link(`${REALM}:f/${f.id}`, tr('What depends on it')), '. ', ui('a', { href: `#r/${source.slice(3)}` }, 'More from this realm'), '.'),
     chart(f), imagine(f), bell('Tell me on Telegram or Discord', [f.key]),
     f.history.length > 29 && net.index ? older(f) : null,
     el('ol', { className: 'list panel' }, ...f.history.map((c, i) => el('li', {}, el('h2', {}, i ? `${f.history[i - 1].value} → ${c.value}` : c.value),
@@ -918,10 +938,19 @@ async function change(id) {
     el('datalist', { id: 'keys' }, ...known.map(f => el('option', { value: f.key }, f.value))), ...parts, el('p', { className: 'panel' }, ui('a', { href: `#${id}` }, 'Back to the article'))]
 }
 
+// visit reads what this browser kept of the last visit, and nothing it does not
+// understand: the storage is the reader's own, and anything can be in it.
+function visit(text) {
+  try {
+    const v = JSON.parse(text)
+    return v?.status && typeof v.status === 'object' && Number.isFinite(v.at) && v.at > 0 && v.at <= Date.now() ? v : null
+  } catch { return null }
+}
+
 function article(a) {
   if (!a) return [ui('h1', {}, 'No such article'), el('p', {}, ui('a', { href: '#' }, 'See all articles'))]
   // what the reader saw last: in this tab, or else on their last visit, kept in this browser
-  const key = `seen ${net.rpc} ${a.id}`, seen = last.id === a.id ? null : JSON.parse(stored(key) ?? 'null')
+  const key = `seen ${net.rpc} ${a.id}`, seen = last.id === a.id ? null : visit(stored(key))
   const before = last.id === a.id ? last.status : seen?.status ?? {}
   const turned = a.claims.filter(c => before[c.n] && before[c.n] !== c.status)
   if (turned.length && following === a.id && !seen) new Notification(a.title, { body: turned.map(c => `${c.status}: ${c.text}`).join('\n') })

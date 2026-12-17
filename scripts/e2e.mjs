@@ -79,6 +79,18 @@ await page.evaluate(() => localStorage.setItem('seen https://rpc.gno.land 8', JS
 await heading('#8')
 check(/(Since your last visit|Sejak kunjunganmu terakhir).*: 1, 2\./.test(await page.locator('main').textContent()) && await page.locator('main li.fresh').count() > 0, 'a returning reader sees what changed since their visit')
 
+// What the browser kept is the reader's to change, so nonsense in it is ignored.
+await page.evaluate(() => localStorage.setItem('seen https://rpc.gno.land 8', '{not json'))
+check(/Break this article/.test(await heading('#8')), 'a broken record of the last visit does not break the article')
+
+// A block is also said as a time.
+await heading('#f')
+check(/\b(ago|lalu)\b/.test(await page.locator('main').textContent()), 'facts say how long ago they were reported')
+
+// The testnet, where Kini reads realms of other teams.
+const onyx = await heading('?net=onyx#15')
+check(/other teams/.test(onyx) && /guildhall-escrow/.test(await page.locator('main').textContent()), `the testnet article on other teams' realms reads them ("${onyx.slice(0, 40)}")`)
+
 // The search on the front page reads the claims, not only the titles.
 await heading('#')
 await page.locator('main input[type=search]').fill('calm')
