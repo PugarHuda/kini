@@ -231,7 +231,7 @@ The assistant can then look up a claim about gno.land before it repeats it, or p
 - **Sources push, Kini never pulls.** Accepting checker objects from other realms would run strangers' code inside a Kini transaction, which the Gno security guide advises against. Kini calls no outside code.
 - **No token and no voting in the core.** Data decides a status, not a vote. Bonds and ratings live in separate realms that the core does not know about.
 - **No circles.** A conclusion can only rest on claims that already exist, and claims never change, so a loop cannot be built. It can rest on at most 10 claims, counting what those rest on, which bounds the work of reading a page.
-- **Two steps to change the owner.** The owner of `kini` can only choose the articles on top of the front page, and the owner of `lamp` can stop the job. Both can be handed to a multisig, which has to accept.
+- **Two steps to change the owner.** The owner of `kini` can only choose the articles on top of the front page, and the owner of `lamp` can stop the job. Both can be handed to a multisig, which has to accept. No other realm of Kini has an owner at all. Today one key holds both, `g15qvlxrwtsh86nwj5rwzdyyqlaxnkcewnujlzlx`; moving them to a multisig is the next step.
 - **Bounded storage.** A fact keeps its last 30 changes; the full history of an article's text is in its transactions. Measured locally, a price change after the first locks about 0.05 GNOT until the history is full, and a claim about 0.1 to 0.2 GNOT.
 
 The idea of tying each statement in a document to a check is also discussed for the Go specification of Gno in [gnolang/gno#1125](https://github.com/gnolang/gno/issues/1125). Kini applies it to live data on chain.
