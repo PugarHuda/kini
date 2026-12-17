@@ -18,6 +18,8 @@ You do not have to trust this file: `npx github:PugarHuda/kini prove 8 > proof.j
 | Set back to 7 | 2329647 | `Edpr9ijdSP2ovVr+Yipp/jH6dZdDPg+jJ5ElBzJVKak=` |
 | Another team's bot, `g1wwry3knapmtxucw9lsq8skq6t6wv28u9mytldk`, ran Lamplighter job 5 and was paid 0.04 GNOT. It refreshed `wrapped-gnot`, 117 blocks after we funded the job | 2329766 | `3BTexLjpnrQQ4OCJtojZ2TPDIT/Fq1QnwDl6nYoFtP4=` |
 | The same bot ran it again 12 hours later, and this time the data had moved: `registered-names` went from 181 to 183, and the claims that rest on it were judged by the new number. Nobody on the Kini side sent anything | 2340783 | `BPeYkODvYVBFvKBBwxsMRWyuNg95koCUGPW9LHuBNeI=` |
+| The sandbox number set to 11 again, this time from the site's "Ubah" button by a fresh Adena 1.24.1 wallet, `g1j5vqxwepe29vm3u8rj2ct3a8pxvc23352q67jc`, signed in the Adena popup. The same claim and conclusion broke. It is a test wallet we made and funded, so it is not counted as an outside user | 2352267 | `yh43yY09R3XU917oYOWdSOJwIcRzY5jr/1sfvFelwGg=` |
+| Set back to 7 from the same button and wallet. Both came back true | 2352306 | `Xk4Rm5oeRXjFZ6izQDv+uHLi/0YFD8q5vFX2Agab7qA=` |
 
 To watch the sandbox number change without a wallet, open [article 8](https://kini-live.vercel.app/#8) and press Play, or read it as it stood in [block 2329645](https://gno.land/r/nym-kiniapp001/kini/v0:a/8?at=2329645).
 
