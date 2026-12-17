@@ -1,7 +1,7 @@
 // node web/lib/check.mjs: everything in api/, without a network.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { lasting, svg, verdict } from '../api/badge.js'
+import { lasting, svg, valued, verdict } from '../api/badge.js'
 import { card } from '../api/card.js'
 import { sharePage } from '../api/share.js'
 import { report } from '../api/check.js'
@@ -58,6 +58,9 @@ assert.ok(sharePage(null, 'https://o', 'h').includes('/og/none.png'))
 
 assert.deepEqual(lasting([{ author: 'g1x', claims: [{ status: 'TRUE', since: 90 }, { status: 'TRUE', since: 70 }, { status: 'STALE', since: 1 }] }], 100, 'g1x')[0], '2 claims true for 20 blocks on average')
 assert.equal(lasting([], 100, 'g1x')[0], 'no true claims')
+assert.equal(valued({ value: '19' }, '  GNOT  in escrow ')[0], '19 GNOT in escrow')
+assert.equal(valued(null)[0], 'no data')
+assert.ok(!svg(...valued({ value: '1' }, '<script>')).includes('<script>'))
 
 assert.deepEqual(target('https://o/s/7?net=onyx', 'https://o'), { a: 7, net: 'onyx' })
 assert.deepEqual(target('https://o/?net=evil#7', 'https://o'), { a: 7, net: null })
