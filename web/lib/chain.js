@@ -6,6 +6,10 @@ const NETS = {
 }
 const DEFAULT_NET = 'main' // also in index.html
 
+// The wallet that wrote our articles. Anybody can publish, so alarms about the
+// health of Kini only look at these, and counts of users leave it out.
+export const TEAM = 'g15qvlxrwtsh86nwj5rwzdyyqlaxnkcewnujlzlx'
+
 export const netNamed = name => NETS[Object.hasOwn(NETS, name ?? '') ? name : DEFAULT_NET]
 export const netOf = url => netNamed(url.searchParams.get('net'))
 

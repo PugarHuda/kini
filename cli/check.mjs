@@ -30,7 +30,7 @@ assert.match(users([call('g1x', 'gno.land/r/nym-kiniapp001/cafe/v0'), call('g1y'
 
 const chain = (status, left, balance, running = true) => async (_, path, realm) => realm === 'lamp'
   ? { balance, reward: 40000, every: 10800, next: Math.floor(Date.now() / 1000) + 60, running }
-  : { articles: [{ id: 1, title: 'T', claims: [{ n: 1, status, text: 'c', now: '9', left }] }] }
+  : { articles: [{ id: 1, title: 'T', author: 'g15qvlxrwtsh86nwj5rwzdyyqlaxnkcewnujlzlx', claims: [{ n: 1, status, text: 'c', now: '9', left }] }] }
 const first = await watch(null, undefined, chain('TRUE', 0, 1e6))
 assert.deepEqual([first.changed, first.trouble], [[], []])
 const second = await watch(first, undefined, chain('NO LONGER TRUE', 0, 1e6))
@@ -38,6 +38,10 @@ assert.deepEqual(second.changed, ['T: "c" went from TRUE to NO LONGER TRUE (now 
 assert.equal((await watch(second, undefined, chain('TRUE', 50, 40000))).trouble.length, 2)
 assert.match((await watch(null, undefined, chain('TRUE', 0, 1e6, false))).trouble[0], /stopped/)
 assert.deepEqual((await watch(first, undefined, chain('NO LONGER TRUE', 0, 1e6), [2])).changed, [])
+
+const stranger = async (_, path, realm) => realm === 'lamp' ? null : { articles: [{ id: 9, title: 'T', author: 'g1x', claims: [{ n: 1, status: 'STALE', text: 'c' }] }] }
+assert.deepEqual((await watch(null, undefined, stranger)).trouble, [])
+assert.equal((await watch(null, undefined, stranger, [9])).trouble.length, 1)
 
 const post = message(['<https://evil|click> [click](https://evil) @everyone'])
 assert.ok(!post.text.includes('<') && !/(^|[^\\])[[@]/.test(post.content))

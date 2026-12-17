@@ -1,13 +1,14 @@
 // GET /api/health: is Kini working, and will it keep working? 200 means yes, 503
 // means that a person should look. Point any uptime monitor at it: the watch job
 // on GitHub may start late, and GitHub stops it after 60 days without a commit.
-import { netOf, read, readIndex } from '../lib/chain.js'
+import { netOf, read, readIndex, TEAM } from '../lib/chain.js'
 
 const BLOCKS_A_DAY = 22000 // measured on mainnet: 660,000 in about 30 days
 
-// diagnose lists what is wrong, worst first.
+// diagnose lists what is wrong, worst first. A stranger can publish a claim that
+// is stale by design, so only our own articles count.
 export function diagnose(index, lamp, now = Date.now() / 1000) {
-  const claims = index.articles.flatMap(a => a.claims.map(c => ({ ...c, id: `${a.id}.${c.n}` }))), wrong = []
+  const claims = index.articles.filter(a => a.author === TEAM).flatMap(a => a.claims.map(c => ({ ...c, id: `${a.id}.${c.n}` }))), wrong = []
   const stale = claims.filter(c => c.status === 'STALE'), soon = claims.filter(c => c.left > 0)
   if (!index.articles.length) wrong.push('There are no articles')
   if (stale.length) wrong.push(`Too old to trust: claims ${stale.map(c => c.id).join(', ')}`)

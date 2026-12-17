@@ -4,6 +4,9 @@ import { blockTime, id, netOf, read, readIndex, realm, xml } from '../lib/chain.
 import { events } from '../lib/story.js'
 
 const MAX = 30
+const EACH = 6 // from one article in the feed of everything, so that none can crowd out the rest
+
+const newest = changes => [...changes].sort((x, y) => (y.height ?? Infinity) - (x.height ?? Infinity))
 
 // clean drops line breaks and other control characters, which a title cannot hold.
 const clean = s => String(s).replace(/[\u0000-\u001f\u007f]/g, ' ')
@@ -50,12 +53,13 @@ export async function GET(request) {
       const index = await readIndex(net)
       // ponytail: the claims of the 30 newest articles; ask for ?a= to follow an older one
       const articles = await Promise.all(index.articles.slice(0, 30).map(x => read(net, `json/${x.id}`)))
-      recent = [...articles.flatMap(x => events(x)), ...index.recent ?? []]
+      recent = [...articles.flatMap(x => newest(events(x)).slice(0, EACH)), ...index.recent ?? []]
     }
-    // a deadline has a time and no block, and belongs on top once it has passed
-    recent = recent.sort((x, y) => (y.height ?? Infinity) - (x.height ?? Infinity)).slice(0, MAX)
+    // a deadline has a time and no block, so put everything in the order of time
+    recent = [...newest(recent.filter(c => c.height)).slice(0, MAX), ...recent.filter(c => !c.height)]
     const times = new Map(await Promise.all([...new Set(recent.map(c => c.height).filter(Boolean))].map(async h => [h, await blockTime(net, h)])))
-    return new Response(atom(url.href, net.web, realm(net), title, recent.map(c => ({ ...c, time: c.time ?? times.get(c.height) }))), { headers: {
+    const timed = recent.map(c => ({ ...c, time: c.time ?? times.get(c.height) })).sort((x, y) => Date.parse(y.time) - Date.parse(x.time)).slice(0, MAX)
+    return new Response(atom(url.href, net.web, realm(net), title, timed), { headers: {
       'content-type': 'application/atom+xml; charset=utf-8', 'cache-control': 'public, max-age=60, s-maxage=60' } })
   } catch {
     return new Response('The chain did not answer. Try again later.', { status: 502 })

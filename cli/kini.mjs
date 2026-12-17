@@ -14,7 +14,7 @@
 // --net main or --net onyx chooses the chain. Exit code 1 means something is wrong.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
-import { netNamed, read, readFacts, readIndex, realm } from '../web/lib/chain.js'
+import { netNamed, read, readFacts, readIndex, realm, TEAM } from '../web/lib/chain.js'
 import { suggest, TRUSTED } from '../web/lib/suggest.js'
 import { prove, verify } from './proof.mjs'
 
@@ -128,7 +128,6 @@ func TestSetReachesKini(cur realm, t *testing.T) {
 
 // users counts who called the realms of Kini, and who deployed code that names
 // them. The wallet of the team is marked, so nobody mistakes it for a user.
-const TEAM = ['g15qvlxrwtsh86nwj5rwzdyyqlaxnkcewnujlzlx']
 export function users(calls, deploys) {
   const by = new Map()
   for (const m of calls.flatMap(tx => tx.messages.map(x => ({ ...x.value, height: tx.block_height })))) {
@@ -136,11 +135,11 @@ export function users(calls, deploys) {
     const u = by.get(m.caller) ?? { calls: 0, last: 0 }
     by.set(m.caller, { calls: u.calls + 1, last: Math.max(u.last, m.height) })
   }
-  const others = [...by].filter(([who]) => !TEAM.includes(who)).sort((a, b) => b[1].calls - a[1].calls)
-  const builds = [...new Set(deploys.flatMap(tx => tx.messages.map(m => m.value)).filter(v => v?.package && !TEAM.includes(v.creator)).map(v => v.package.path))]
+  const others = [...by].filter(([who]) => who !== TEAM).sort((a, b) => b[1].calls - a[1].calls)
+  const builds = [...new Set(deploys.flatMap(tx => tx.messages.map(m => m.value)).filter(v => v?.package && v.creator !== TEAM).map(v => v.package.path))]
   const total = others.reduce((n, [, u]) => n + u.calls, 0)
   return [`Outside addresses: ${others.length}, with ${total} direct calls`, `Realms by others that name Kini: ${builds.length}`, ...builds.map(b => `  ${clean(b)}`), ...others.slice(0, 50).map(([who, u]) => `  ${clean(who)}  ${u.calls} calls, last in block ${u.last}`),
-    `Calls by the team, which do not count: ${TEAM.reduce((n, who) => n + (by.get(who)?.calls ?? 0), 0)}`]
+    `Calls by the team, which do not count: ${by.get(TEAM)?.calls ?? 0}`]
 }
 
 async function stats(net) {
@@ -162,6 +161,7 @@ export async function watch(state, net, get = read, only = []) {
       const key = `${a.id}.${c.n}`, old = state?.claims?.[key]
       now[key] = c.status
       if (old && old !== c.status) changed.push(`${clean(a.title)}: "${clean(c.text)}" went from ${old} to ${c.status}${c.now === undefined ? '' : ` (now ${clean(c.now)})`}`)
+      if (!only.length && a.author !== TEAM) continue // strangers can publish stale claims on purpose
       if (c.status === 'STALE') trouble.push(`Claim ${key} is STALE: ${clean(c.text)}`)
       else if (c.left > 0) trouble.push(`Claim ${key} goes stale in ${c.left} blocks: ${clean(c.text)}`)
     }
@@ -246,8 +246,10 @@ async function main([command, ...rest]) {
   })).concat({ line: 'Compare the block hashes with a source you trust, such as another node or an explorer.' }))
   if (command === 'lint' && files.length) {
     const facts = await readFacts(netNamed(net), TRUSTED)
+    // anybody can set the price in the demo shop, so it never changes a file
+    const steady = facts.filter(f => !f.key.includes('/cafe/'))
     if (fixing) for (const f of files) {
-      const out = fix(f[1], facts)
+      const out = fix(f[1], steady)
       if (!out.done.length) continue
       writeFileSync(f[0], f[1] = out.text)
       for (const l of out.done) console.log(`${f[0]}: fixed: ${l}`)

@@ -10,7 +10,7 @@ import { atom, changesOf } from '../api/feed.js'
 import { answer } from '../api/mcp.js'
 import { oembed, target } from '../api/oembed.js'
 import { diagnose } from '../api/health.js'
-import { id, plain, readIndex, xml } from './chain.js'
+import { id, plain, readIndex, TEAM, xml } from './chain.js'
 import { conclude, evaluate, events, margin, minus, whatIf, wordFor } from './story.js'
 import { holds, sentences, suggest } from './suggest.js'
 
@@ -122,8 +122,9 @@ assert.deepEqual(events(story).map(e => [e.n, e.height ?? e.time, e.from, e.to])
 assert.match(atom('s', 'w', '/r', 't', events(story).map(e => ({ time: '2026-01-02T00:00:00Z', ...e }))), /NO LONGER TRUE: b.*<\/title>/)
 assert.equal(verdict({ claims: [{ ...broken, n: 1, flips: [[5, 'NO LONGER TRUE']] }] })[0], 'not true')
 
-const lamp = { running: true, balance: 400000, reward: 40000, every: 43200, next: 1000 }, sound = { articles: [{ id: 1, claims: [base] }] }
+const lamp = { running: true, balance: 400000, reward: 40000, every: 43200, next: 1000 }, sound = { articles: [{ id: 1, author: TEAM, claims: [base] }] }
 assert.deepEqual(diagnose(sound, lamp, 1000), [])
 assert.equal(diagnose(sound, { ...lamp, balance: 40000 }, 1000 + 2 * 43200).length, 2)
-assert.equal(diagnose({ articles: [{ id: 1, claims: [{ ...base, status: 'STALE' }, { ...base, left: 5 }] }] }, null).length, 3)
+assert.deepEqual(diagnose({ articles: [...sound.articles, { id: 2, author: 'g1x', claims: [{ ...base, status: 'STALE' }] }] }, lamp, 1000), [])
+assert.equal(diagnose({ articles: [{ id: 1, author: TEAM, claims: [{ ...base, status: 'STALE' }, { ...base, left: 5 }] }] }, null).length, 3)
 console.log('ok')
