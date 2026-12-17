@@ -2,7 +2,7 @@
   "name": "Kini",
   "short_name": "Kini",
   "description": "Articles that know when they stop being true",
-  "start_url": "/",
+  "start_url": "./",
   "display": "standalone",
   "background_color": "#f4f6f9",
   "theme_color": "#14213a",

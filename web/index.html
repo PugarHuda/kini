@@ -362,11 +362,15 @@ function follow(a) {
   return button
 }
 
+// API is where the server parts live. A copy of the page on another host, such as
+// the mirror on GitHub Pages, reads the chain itself and links to them there.
+const API = location.hostname.endsWith('.github.io') ? 'https://kini-live.vercel.app' : location.origin
+
 function share(a) {
   const q = new URLSearchParams(query ? { net: query, a: a.id } : { a: a.id })
-  const here = `${location.origin}${location.pathname}${query ? `?net=${query}` : ''}#${a.id}`, check = `${location.origin}/api/check?${q}`
-  const badge = `${location.origin}/api/badge?${q}`, card = `${location.origin}/api/card?${q}`
-  const post = `${location.origin}/s/${a.id}${query ? `?net=${query}` : ''}`
+  const here = `${location.origin}${location.pathname}${query ? `?net=${query}` : ''}#${a.id}`, check = `${API}/api/check?${q}`
+  const badge = `${API}/api/badge?${q}`, card = `${API}/api/card?${q}`
+  const post = `${API}/s/${a.id}${query ? `?net=${query}` : ''}`
   return el('details', { className: 'panel' }, ui('summary', {}, 'Share it, or put it on your page'),
     ui('p', {}, 'To post on social media, use ', el('a', { href: post }, post), '. Its preview shows the status in colour.'),
     el('p', {}, el('img', { src: badge, alt: 'Live status of this article', height: 20 })),
@@ -374,7 +378,7 @@ function share(a) {
     ui('p', { className: 'note' }, 'Where a badge does not fit, such as a blog, embed a live card:'),
     el('pre', {}, el('code', {}, `<iframe src="${card}" width="100%" height="220" style="border:0" title="Kini"></iframe>`)),
     ui('p', { className: 'note' }, 'It shows the worst status among the claims. Add &c=1 for a single claim. ',
-      ui('a', { href: check }, 'The same as plain text'), ' for scripts, and as ', ui('a', { href: `api/claimreview?${q}` }, 'ClaimReview'), ' for search engines. ',
+      ui('a', { href: check }, 'The same as plain text'), ' for scripts, and as ', ui('a', { href: `${API}/api/claimreview?${q}` }, 'ClaimReview'), ' for search engines. ',
       ui('a', { href: 'https://github.com/PugarHuda/kini#fail-a-build-when-a-claim-breaks' }, 'A GitHub Action'), ' can fail your build when a claim breaks.'))
 }
 
@@ -929,7 +933,7 @@ function article(a) {
     el('h1', {}, a.title), seen && turned.length ? el('p', { className: 'notice' }, say('Since your last visit on {0}, claims that changed: {1}.', new Date(seen.at).toLocaleDateString(lang, { dateStyle: 'medium' }), turned.map(c => c.n).join(', '))) : null, body, replay(a, body),
     a.claims.some(c => c.fact?.startsWith(SANDBOX())) ? sandbox() : null,
     el('p', { className: 'meta' }, say('Revision {0} (', a.revision), el('a', { href: `#h/${a.id}` }, tr('history')), tr('), by '), who(a.author), ...(a.editors ?? []).flatMap(x => [', ', who(x)])),
-    el('p', { className: 'row' }, follow(a), aloud(a), ui('a', { href: `#e/${a.id}` }, 'Edit'), el('a', { href: `api/feed?${new URLSearchParams(query ? { net: query, a: a.id } : { a: a.id })}` }, 'Feed'), link(`${at('notes')}:${a.id}`, tr('Reader notes'))),
+    el('p', { className: 'row' }, follow(a), aloud(a), ui('a', { href: `#e/${a.id}` }, 'Edit'), el('a', { href: `${API}/api/feed?${new URLSearchParams(query ? { net: query, a: a.id } : { a: a.id })}` }, 'Feed'), link(`${at('notes')}:${a.id}`, tr('Reader notes'))),
     bell('Tell me on Telegram or Discord', [...new Set(a.claims.map(c => c.fact).filter(Boolean))]), bounties(a), share(a)]
 }
 
