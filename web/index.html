@@ -368,7 +368,7 @@ const API = location.hostname.endsWith('.github.io') ? 'https://kini-live.vercel
 
 function share(a) {
   const q = new URLSearchParams(query ? { net: query, a: a.id } : { a: a.id })
-  const here = `${location.origin}${location.pathname}${query ? `?net=${query}` : ''}#${a.id}`, check = `${API}/api/check?${q}`
+  const here = `${API === location.origin ? location.origin + location.pathname : `${API}/`}${query ? `?net=${query}` : ''}#${a.id}`, check = `${API}/api/check?${q}`
   const badge = `${API}/api/badge?${q}`, card = `${API}/api/card?${q}`
   const post = `${API}/s/${a.id}${query ? `?net=${query}` : ''}`
   return el('details', { className: 'panel' }, ui('summary', {}, 'Share it, or put it on your page'),
