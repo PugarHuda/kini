@@ -93,7 +93,7 @@ async function lookup(net, addr) {
 
 // byline names the author of an article that is not ours: by username when there
 // is one, because people read a name and skim an address.
-export const byline = (a, short) => a.name ? `@${a.name}` : short ? `${a.author.slice(0, 12)}…` : a.author
+export const byline = (a, short) => a.name ? `@${short && a.name.length > 20 ? `${a.name.slice(0, 20)}…` : a.name}` : short ? `${a.author.slice(0, 12)}…` : a.author
 
 export async function blockTime(net, height) {
   const key = `${net.rpc} ${Number(height)}` // the time of a block never changes

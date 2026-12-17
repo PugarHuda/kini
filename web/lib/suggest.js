@@ -18,11 +18,11 @@ const ABOUT = {
   'creation-fee-gns': [/\bpool\b/i, /^\s*GNS\b/], 'router-fee-bps': [/\brouter\b/i], 'withdrawal-fee-bps': [/\bwithdraw|fees? (you )?(collect|claim)/i], 'unstaking-fee-bps': [/\bunstak|\bstaking rewards?\b/i],
   'coffee-price': [/\b(coffee|kopi)\b.*\b(costs?|seharga)\b/i],
 }
-// The unit of a fact of ours, where it has one. A sentence in ugnot is compared in
-// GNOT, and a sentence that names a currency is not compared with a bare number.
+// The unit in which a fact of ours is reported, where it has one. Amounts of GNOT
+// are converted to it, and any other currency is not compared at all.
 // ponytail: the units live here until facts carry their own (H13 in the analysis).
-const UNIT = { 'validator-fee': 'GNOT', 'wrapped-gnot': 'GNOT', 'creation-fee-gns': 'GNS', 'coffee-price': '' }
-const CURRENCY = /^\s*(u?gnot|gns|usd|dollars?|euros?|rupiah)\b/i
+const UNIT = { 'validator-fee': 'ugnot', 'wrapped-gnot': 'gnot', 'creation-fee-gns': 'gns', 'coffee-price': '' }
+const MONEY = /^\s*(?:wrapped\s+)?(?:w?(u?gnot)|(gns|usdc?|eur|idr|dollars?|euros?|rupiah))\b/i, SIGN = /(?:[$€£¥]|\b(?:rp|usd|eur|idr)\.?)\s*$/i
 export const TRUSTED = ['sources', 'govern', 'pools', 'cafe']
 const ours = key => new RegExp(`^gno\\.land/r/nym-kiniapp001/(${TRUSTED.join('|')})/v\\d+:`).test(key)
 const DULL = new Set('a an the of in to is are be on at for and or with that this per it as by from you can yang di ke dari dan ini itu adalah'.split(' '))
@@ -79,6 +79,12 @@ const millionth = s => {
   return out === '' ? '0' : out
 }
 
+// million turns GNOT into ugnot the same way: 1.5 becomes 1500000.
+const million = s => {
+  const [whole, part = ''] = s.split('.'), rest = part.slice(6).replace(/0+$/, '')
+  return `${whole}${part.slice(0, 6).padEnd(6, '0')}`.replace(/^0+(?=\d)/, '') + (rest && `.${rest}`)
+}
+
 export function holds(value, op, want) {
   const a = Number(value), b = Number(want)
   if (op === 'is') return value === want || (value !== '' && want !== '' && a === b)
@@ -105,10 +111,12 @@ export function suggest(text, facts) {
       for (const n of numbers) {
         if (bps !== n.percent && !(bps && /^\s*(basis points?|bps)/i.test(sentence.slice(n.end)))) continue
         if (about?.[1] && !about[1].test(sentence.slice(n.end))) continue
-        const unit = f.ours && Object.hasOwn(UNIT, f.name) ? UNIT[f.name] : null, said = CURRENCY.exec(sentence.slice(n.end))?.[1].toLowerCase()
-        if (unit === '' && said) continue // a price in some currency is not this bare number
-        const micro = unit === 'GNOT' && said === 'ugnot'
-        const value = n.percent && bps ? times100(n.value) : micro ? millionth(n.value) : n.value, [op, shift] = opBefore(sentence.slice(0, n.at))
+        const after = MONEY.exec(sentence.slice(n.end)), said = SIGN.test(sentence.slice(0, n.at)) ? 'other' : (after?.[1] ?? after?.[2])?.toLowerCase()
+        const unit = f.ours && Object.hasOwn(UNIT, f.name) ? UNIT[f.name] : null
+        // a price in another currency says nothing about this fact, nor does the rest of the sentence
+        if (unit !== null && said && said !== unit && !(/gnot$/.test(said) && /gnot$/.test(unit))) break
+        const value = n.percent && bps ? times100(n.value) : unit && said && said !== unit ? (unit === 'gnot' ? millionth : million)(n.value) : n.value
+        const [op, shift] = opBefore(sentence.slice(0, n.at))
         found.push({ f, op, want: shift && !value.includes('.') ? String(Number(value) + shift) : value })
         break
       }

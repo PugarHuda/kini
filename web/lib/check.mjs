@@ -79,7 +79,7 @@ assert.deepEqual(reviews({ title: 'T', author: tester[0], claims }, 'https://x',
 // a stranger is named by username when there is one, and never as Kini
 assert.ok(sharePage({ ...evil, author: 'g1manfred47kzduec920z88wfr64ylksmdcedlf5', name: 'moul' }, 'https://o', 'h').includes('By @moul, not by Kini.'))
 assert.equal(byline({ author: 'g1manfred47kzduec920z88wfr64ylksmdcedlf5' }, true), 'g1manfred47k…')
-assert.equal(byline({ author: 'g1manfred47kzduec920z88wfr64ylksmdcedlf5', name: '<b>' }), '@<b>')
+assert.equal(byline({ name: 'x'.repeat(64) }, true), `@${'x'.repeat(20)}…`) // the picture has room for no more
 assert.ok(sharePage({ ...evil, author: 'g1manfred47kzduec920z88wfr64ylksmdcedlf5', name: '<b>' }, 'https://o', 'h').includes('By @&#60;b&#62;'))
 
 assert.deepEqual(lasting([{ author: 'g1x', claims: [{ status: 'TRUE', since: 90 }, { status: 'TRUE', since: 70 }, { status: 'STALE', since: 1 }] }], 100, 'g1x')[0], '2 claims true for 20 blocks on average')
@@ -106,11 +106,12 @@ const found = text => suggest(text, onChain).map(s => s.fact ? [s.fact.split(':'
 assert.deepEqual(found('The chain is secured by at least 20 validators.'), [['validators', 'at-least', '20', false]])
 assert.deepEqual(found('More than 100 names are registered.'), [['registered-names', 'at-least', '101', true]])
 // units: ugnot is compared in GNOT, and a currency is never compared with a bare number
-const priced = text => suggest(text, [{ id: 20, key: 'gno.land/r/nym-kiniapp001/govern/v0:validator-fee', value: '20' }, { id: 21, key: 'gno.land/r/nym-kiniapp001/cafe/v0:coffee-price', value: '25000' }]).map(s => s.fact ? [s.want, s.holds] : null)
-assert.deepEqual(priced('Registering a validator costs 20000000 ugnot.'), [['20', true]])
-assert.deepEqual(priced('Registering a validator costs 1500000 ugnot.'), [['1.5', false]])
-assert.deepEqual(priced('A coffee at Cafe Kini costs 3 GNOT.'), [null])
-assert.deepEqual(priced('A coffee costs 25000.'), [['25000', true]])
+// (the realm reports the validator fee in ugnot, and wrapped GNOT in whole GNOT)
+const priced = text => suggest(text, [{ id: 20, key: 'gno.land/r/nym-kiniapp001/govern/v0:validator-fee', value: '20000000' }, { id: 21, key: 'gno.land/r/nym-kiniapp001/cafe/v0:coffee-price', value: '25000' },
+  { id: 22, key: 'gno.land/r/nym-kiniapp001/sources/v0:wrapped-gnot', value: '3000' }]).map(s => s.fact ? [s.want, s.holds] : null)
+for (const [text, want] of [['Registering a validator costs 20000000 ugnot.', ['20000000', true]], ['Registering a validator costs 20 GNOT.', ['20000000', true]], ['Registering a validator costs 1.5 GNOT.', ['1500000', false]],
+  ['The total supply is 3000000000 wugnot.', ['3000', true]], ['The total supply is 3000 wrapped GNOT.', ['3000', true]],
+  ['A coffee at Cafe Kini costs 3 GNOT for 250 ml.', null], ['A coffee at Cafe Kini costs $3.', null], ['A coffee costs 3 EUR.', null], ['Kopi seharga Rp 25000.', null], ['A coffee costs 25000.', ['25000', true]]]) assert.deepEqual(priced(text), [want], text)
 assert.deepEqual(found('A swap through the router costs a fee of 0.15%.'), [['router-fee-bps', 'is', '15', true]])
 assert.deepEqual(found('Each T1 member has 3 votes. Each T2 member has 1 vote.'), [['t1-votes', 'is', '3', true], ['t2-votes', 'is', '1', false]])
 assert.deepEqual(found('You cannot register a username yet.'), [['names-open', 'is', 'no', false]])

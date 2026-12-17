@@ -79,13 +79,34 @@ await page.evaluate(() => localStorage.setItem('seen https://rpc.gno.land 8', JS
 await heading('#8')
 check(/(Since your last visit|Sejak kunjunganmu terakhir).*: 1, 2\./.test(await page.locator('main').textContent()) && await page.locator('main li.fresh').count() > 0, 'a returning reader sees what changed since their visit')
 
+// The note stays when the page is drawn again, here by switching the language.
+await page.locator('nav button').click()
+await page.waitForTimeout(1500)
+check(await page.locator('main .notice').count() === 1 && await page.locator('main .changed').count() === 2, 'the note about the last visit survives a redraw')
+
 // What the browser kept is the reader's to change, so nonsense in it is ignored.
 await page.evaluate(() => localStorage.setItem('seen https://rpc.gno.land 8', '{not json'))
 check(/Break this article/.test(await heading('#8')), 'a broken record of the last visit does not break the article')
 
-// A block is also said as a time.
+// A block is also said as a time. The page does not wait for the newest block, and
+// the time moves on while the page stays open.
+let ahead = 0
+await page.route('**/status', async route => {
+  const res = await route.fetch(), json = await res.json()
+  json.result.sync_info.latest_block_height = String(Number(json.result.sync_info.latest_block_height) + ahead)
+  await new Promise(ok => setTimeout(ok, 4000))
+  await route.fulfill({ response: res, json })
+})
+const began = Date.now()
 await heading('#f')
-check(/\b(ago|lalu)\b/.test(await page.locator('main').textContent()), 'facts say how long ago they were reported')
+check(Date.now() - began < 4000, 'a slow node status does not hold up the page')
+const age = () => page.locator('main time.ago').first().textContent()
+await page.waitForFunction(() => /ago|now|lalu|saja/.test(document.querySelector('main time.ago')?.textContent), null, { timeout: 15000 }).catch(() => {})
+const young = await age()
+ahead = 230000 // ten days of blocks
+await page.waitForFunction(old => document.querySelector('main time.ago').textContent !== old, young, { timeout: 40000 }).catch(() => {})
+check(young && /\d\d (days ago|hari yang lalu)/.test(await age()), `the time moves on in an open page ("${young}" to "${await age()}")`)
+await page.unroute('**/status')
 
 // The testnet, where Kini reads realms of other teams.
 const onyx = await heading('?net=onyx#15')
