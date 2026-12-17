@@ -12,6 +12,7 @@ Kini stores no status. Every page works the status out from the chain when it is
 |---|---|---|
 | The two daily facts of `sources` (validators, registered names) | Job 5 on Lamplighter: 0.04 GNOT a run, two runs a day. 3.08 GNOT on 18 Dec 2026, so until about 25 Jan 2027 | `Balance(5)` on `r/g1zjumaghw5cgzhyj46eygvd452p6the6n56dppx/lamplighter/registry/v2` |
 | The site | Vercel, deployed by hand from `web/` with `vercel --prod` | `/api/health` |
+| A copy of the site | GitHub Pages, rebuilt on every push to `main` that touches `web/`. It reads the chain itself; badges and previews still need Vercel | https://pugarhuda.github.io/kini |
 | The watch job | GitHub Actions, every 15 minutes in theory and late in practice. GitHub stops it after 60 days without a commit | `.github/workflows/watch.yml` |
 
 ## What needs a person

@@ -16,7 +16,7 @@ Live on mainnet since 16 December 2026, as `v0`. The Onyx testnet has the same c
 
 | | Link |
 |---|---|
-| Live reader | https://kini-live.vercel.app |
+| Live reader | https://kini-live.vercel.app (a copy at https://pugarhuda.github.io/kini, for when Vercel is down) |
 | App on gno.land | https://gno.land/r/nym-kiniapp001/kini/v0 |
 | Demo shop | https://gno.land/r/nym-kiniapp001/cafe/v0 |
 | Break an article yourself | https://kini-live.vercel.app/#8 |
