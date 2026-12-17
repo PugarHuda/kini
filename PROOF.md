@@ -16,8 +16,9 @@ You do not have to trust this file: `npx github:PugarHuda/kini prove 8 > proof.j
 | The share of wrapped GNOT in the main GnoSwap pool worked out | 2329636 | `ISzKEJFBEA6AJAWHAlPwoxVNDgqk8WW5tsoVYeKTo4g=` |
 | The sandbox number set to 11: claim 8.1 breaks, conclusion 8.2 falls, a paragraph is struck out | 2329645 | `8ZA8iAfYiWmy37SorF+mw1HIN3S38mGLZK48XcseUm4=` |
 | Set back to 7 | 2329647 | `Edpr9ijdSP2ovVr+Yipp/jH6dZdDPg+jJ5ElBzJVKak=` |
+| Another team's bot, `g1wwry3knapmtxucw9lsq8skq6t6wv28u9mytldk`, ran Lamplighter job 5 and was paid 0.04 GNOT. It refreshed `wrapped-gnot`, 117 blocks after we funded the job | 2329766 | `3BTexLjpnrQQ4OCJtojZ2TPDIT/Fq1QnwDl6nYoFtP4=` |
 
-To watch the last two without a wallet, open [article 8](https://kini-live.vercel.app/#8) and press Play, or read it as it stood in [block 2329645](https://gno.land/r/nym-kiniapp001/kini/v0:a/8?at=2329645).
+To watch the sandbox number change without a wallet, open [article 8](https://kini-live.vercel.app/#8) and press Play, or read it as it stood in [block 2329645](https://gno.land/r/nym-kiniapp001/kini/v0:a/8?at=2329645).
 
 ## A claim changes in the same transaction as its data
 
