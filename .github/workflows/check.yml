@@ -26,3 +26,18 @@ jobs:
             gh issue create --label kini --title "A claim in the README is no longer true" \
               --body "The daily check found a Kini badge that is not TRUE. See $RUN, then fix the text or the claim."
           fi
+
+  # The realms, against the Gno release that mainnet runs. pools, lamp and
+  # neighbours need realms of other teams and are tested by hand (scripts/test.sh).
+  realms:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { repository: gnolang/gno, ref: v1.9.0, path: gno }
+      - uses: actions/setup-go@v5
+        with: { go-version-file: gno/go.mod, cache-dependency-path: gno/go.sum }
+      - run: go build -o "$RUNNER_TEMP/gno" ./gnovm/cmd/gno
+        working-directory: gno
+      - run: scripts/test.sh
+        env: { GNOROOT: "${{ github.workspace }}/gno", GNO: "${{ runner.temp }}/gno" }

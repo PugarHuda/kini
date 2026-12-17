@@ -18,9 +18,11 @@ export function picture(article) {
   return box({ width: 1200, height: 630, background: '#14213a', color: '#fff' },
     box({ width: 24, height: 630, background: tint }),
     box({ width: 1032, height: 510, margin: '60px 72px', flexDirection: 'column', justifyContent: 'space-between' },
-      box({ justifyContent: 'space-between', fontSize: 40 }, box({ alignItems: 'center', fontWeight: 700 }, { type: 'img', props: { src: LOGO, width: 50, height: 52, style: { marginRight: 20 } } }, 'Kini'), box({ color: tint }, text)),
-      box({ fontSize: article.title.length > 60 ? 58 : 72, lineHeight: 1.15 }, article.title),
-      box({ flexDirection: 'column' }, ...claims, article.author === TEAM ? null : box({ fontSize: 24, color: '#9aa8c0', marginTop: 16 }, `By ${article.author.slice(0, 12)}…, not by Kini`))))
+      box({ justifyContent: 'space-between', fontSize: 40 }, box({ alignItems: 'center', fontWeight: 700 }, { type: 'img', props: { src: LOGO, width: 50, height: 52, style: { marginRight: 20 } } }, 'Kini',
+        // in the header, where no text from the chain can push it out of the picture
+        article.author === TEAM ? null : box({ fontSize: 22, fontWeight: 400, color: '#9aa8c0', marginLeft: 20 }, `by ${article.author.slice(0, 12)}…, not by Kini`)), box({ color: tint }, text)),
+      box({ fontSize: article.title.length > 60 ? 58 : 72, lineHeight: 1.15, maxHeight: 205, overflow: 'hidden' }, article.title),
+      box({ flexDirection: 'column' }, ...claims)))
 }
 
 export async function GET(request) {
