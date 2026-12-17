@@ -14,7 +14,7 @@
 // --net main or --net onyx chooses the chain. Exit code 1 means something is wrong.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
-import { netNamed, read, readFacts, OURS, readIndex, realm, TEAM } from '../web/lib/chain.js'
+import { netNamed, read, readFacts, OURS, readIndex, realm } from '../web/lib/chain.js'
 import { suggest, TRUSTED } from '../web/lib/suggest.js'
 import { prove, verify } from './proof.mjs'
 
@@ -161,7 +161,7 @@ export async function watch(state, net, get = read, only = []) {
       const key = `${a.id}.${c.n}`, old = state?.claims?.[key]
       now[key] = c.status
       if (old && old !== c.status) changed.push(`${clean(a.title)}: "${clean(c.text)}" went from ${old} to ${c.status}${c.now === undefined ? '' : ` (now ${clean(c.now)})`}`)
-      if (!only.length && a.author !== TEAM) continue // strangers can publish stale claims on purpose
+      if (!only.length && !OURS.has(a.author)) continue // strangers can publish stale claims on purpose
       if (c.status === 'STALE') trouble.push(`Claim ${key} is STALE: ${clean(c.text)}`)
       else if (c.left > 0) trouble.push(`Claim ${key} goes stale in ${c.left} blocks: ${clean(c.text)}`)
     }

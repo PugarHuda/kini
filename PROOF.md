@@ -25,6 +25,17 @@ You do not have to trust this file: `npx github:PugarHuda/kini prove 8 > proof.j
 
 To watch the sandbox number change without a wallet, open [article 8](https://kini-live.vercel.app/#8) and press Play, or read it as it stood in [block 2329645](https://gno.land/r/nym-kiniapp001/kini/v0:a/8?at=2329645).
 
+### What other teams wrote about it
+
+Both are teams of their own, in their own repositories. The links point to the commit we read.
+
+| Team | What they say | Where |
+|---|---|---|
+| Bellcote | Added watches with a fixed value for Kini, and recorded the same alert test from their side: watch #6, both alerts arrived, the `uses` fact stayed quiet | [their PROOF.md](https://github.com/phoenix-2203/bellcote/blob/fb7a9ecb6f37ba2a771bbb4ed7d7ddd64785d2c7/PROOF.md) |
+| Lamplighter | Kini "posts its own jobs from its own realm", job 5 on mainnet. "Nobody on this project wrote or deployed that code." | [their README](https://github.com/sontrh/lamplighter/blob/62635390e4fca1654083748df9e48c704c3aac2b/README.md) |
+
+This shows Kini working with other projects. It does not show outside authors: so far every article on mainnet is by us.
+
 ## A claim changes in the same transaction as its data
 
 | What | Block | Transaction |

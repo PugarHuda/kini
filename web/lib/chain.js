@@ -6,11 +6,12 @@ const NETS = {
 }
 const DEFAULT_NET = 'main' // also in index.html
 
-// The wallet that wrote our articles. Anybody can publish, so alarms about the
-// health of Kini only look at these, and counts of users leave it out.
+// The wallet that deployed Kini and wrote most of its articles.
 export const TEAM = 'g15qvlxrwtsh86nwj5rwzdyyqlaxnkcewnujlzlx'
-// Every wallet the team ever used, including test wallets. None of them is a user.
-export const OURS = new Set([TEAM, 'g1j5vqxwepe29vm3u8rj2ct3a8pxvc23352q67jc'])
+// Everything that acts for us: that wallet, a test wallet, and our office realm,
+// which published an article itself (v0 on mainnet, v5 on Onyx). Anybody can
+// publish, so previews and alarms trust only these, and none of them is a user.
+export const OURS = new Set([TEAM, 'g1j5vqxwepe29vm3u8rj2ct3a8pxvc23352q67jc', 'g1m0qg6dnxh9ttqmhlufqlh47qrjt5tgcdx42dm2', 'g1cdzl5gfmr6fxfe3pp0vjfv9dq76q5f22ugljm5'])
 
 export const netNamed = name => NETS[Object.hasOwn(NETS, name ?? '') ? name : DEFAULT_NET]
 export const netOf = url => netNamed(url.searchParams.get('net'))
@@ -65,15 +66,26 @@ export async function readIndex(net, get = read) {
 }
 
 // username is the name that an address registered on gno.land, or null. It never
-// throws: a preview without the name is still right.
-export async function username(net, addr) {
-  if (!/^g1[a-z0-9]{38}$/.test(addr)) return null
-  try {
-    const data = '0x' + Buffer.from(`gno.land/r/sys/users.ResolveAddress("${addr}")`).toString('hex')
-    const res = await fetch(`${net.rpc}/abci_query?path=%22vm/qeval%22&data=${data}`, { signal: AbortSignal.timeout(5000) })
-    const out = Buffer.from((await res.json()).result?.response?.ResponseBase?.Data ?? '', 'base64').toString('utf8')
-    return /\("([^"]+)" string\),\(false bool\)/.exec(out)?.[1] ?? null
-  } catch { return null }
+// throws: a preview without the name is still right. Names hardly ever change, so
+// an answer is kept for an hour, and a failure for as long as any other read.
+const names = new Map()
+export function username(net, addr, ask = lookup) {
+  if (!/^g1[a-z0-9]{38}$/.test(addr)) return Promise.resolve(null)
+  const key = `${net.rpc} ${addr}`, hit = names.get(key)
+  if (hit && Date.now() < hit.until) return hit.name
+  if (names.size > 2000) names.clear()
+  const entry = { until: Date.now() + 3600000 }
+  entry.name = ask(net, addr).catch(() => { entry.until = Date.now() + FRESH; return null })
+  names.set(key, entry)
+  return entry.name
+}
+
+async function lookup(net, addr) {
+  const data = '0x' + Buffer.from(`gno.land/r/sys/users.ResolveAddress("${addr}")`).toString('hex')
+  const res = await fetch(`${net.rpc}/abci_query?path=%22vm/qeval%22&data=${data}`, { signal: AbortSignal.timeout(5000) })
+  const out = (await res.json()).result?.response?.ResponseBase
+  if (!out?.Data) throw new Error('no answer from the chain')
+  return /\("([^"]+)" string\),\(false bool\)/.exec(Buffer.from(out.Data, 'base64').toString('utf8'))?.[1] ?? null
 }
 
 // byline names the author of an article that is not ours: by username when there

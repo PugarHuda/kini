@@ -10,7 +10,7 @@ import { atom, changesOf } from '../api/feed.js'
 import { answer } from '../api/mcp.js'
 import { oembed, target } from '../api/oembed.js'
 import { diagnose } from '../api/health.js'
-import { byline, id, plain, readIndex, TEAM, xml } from './chain.js'
+import { byline, id, OURS, plain, readIndex, TEAM, username, xml } from './chain.js'
 import { conclude, evaluate, events, margin, minus, whatIf, wordFor } from './story.js'
 import { holds, sentences, suggest } from './suggest.js'
 
@@ -56,6 +56,21 @@ assert.ok(card(evil, 0, 'x').includes('#c8102e'))
 assert.ok(card(null, 0, 'x').includes('No such article'))
 assert.ok(sharePage(evil, 'https://o', 'https://o/#1', 'a=1&net=main').includes('content="https://o/api/og?a=1&#38;net=main"'))
 assert.ok(sharePage(null, 'https://o', 'h').includes('/og/none.png'))
+// a name is asked for once, also by requests at the same time, and per network
+let asked = 0
+const askName = async () => { asked++; return 'moul' }, moul = 'g1manfred47kzduec920z88wfr64ylksmdcedlf5'
+assert.deepEqual(await Promise.all([username({ rpc: 'a' }, moul, askName), username({ rpc: 'a' }, moul, askName)]), ['moul', 'moul'])
+assert.equal(asked, 1)
+await username({ rpc: 'b' }, moul, askName)
+assert.equal(asked, 2)
+assert.equal(await username({ rpc: 'c' }, moul, async () => { throw new Error('down') }), null)
+assert.equal(await username({ rpc: 'a' }, 'g1") + evil', askName), null)
+assert.equal(asked, 2)
+// our office realm publishes too, so its article is ours in previews and in health
+const office = 'g1m0qg6dnxh9ttqmhlufqlh47qrjt5tgcdx42dm2'
+assert.ok(!sharePage({ ...evil, author: office }, 'https://o', 'h').includes('not by Kini'))
+assert.equal(reviews({ title: 'T', author: office, claims }, 'https://x', '2026-12-16T01:02:03Z').length > 0, true)
+for (const who of OURS) assert.ok(readFileSync(new URL('../../extension/background.js', import.meta.url), 'utf8').includes(who))
 // a stranger is named by username when there is one, and never as Kini
 assert.ok(sharePage({ ...evil, author: 'g1manfred47kzduec920z88wfr64ylksmdcedlf5', name: 'moul' }, 'https://o', 'h').includes('By @moul, not by Kini.'))
 assert.equal(byline({ author: 'g1manfred47kzduec920z88wfr64ylksmdcedlf5' }, true), 'g1manfred47k…')

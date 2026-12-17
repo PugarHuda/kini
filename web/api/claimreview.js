@@ -1,6 +1,6 @@
 // GET /api/claimreview?a=2: the claims of an article as schema.org ClaimReview,
 // the format that search engines and fact-checking tools read.
-import { blockTime, id, netOf, read, realm, TEAM } from '../lib/chain.js'
+import { blockTime, id, netOf, read, realm, OURS } from '../lib/chain.js'
 
 const RATING = { 'TRUE': [5, 'True'], 'NO LONGER TRUE': [1, 'No longer true'], 'UNSUPPORTED': [2, 'Unsupported'] }
 
@@ -8,7 +8,7 @@ const RATING = { 'TRUE': [5, 'True'], 'NO LONGER TRUE': [1, 'No longer true'], '
 // something. A review is signed "Kini", so it covers only articles of the team:
 // anybody can publish, and Kini checks the fact, not the words around it.
 export function reviews(a, url, date) {
-  if (a.author !== TEAM) return []
+  if (!OURS.has(a.author)) return []
   return a.claims.filter(c => RATING[c.status]).map(c => ({
     '@context': 'https://schema.org', '@type': 'ClaimReview', url, datePublished: date.slice(0, 10), claimReviewed: c.text,
     author: { '@type': 'Organization', name: 'Kini', url: 'https://kini-live.vercel.app' },
