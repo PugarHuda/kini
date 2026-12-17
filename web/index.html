@@ -569,7 +569,7 @@ function fact(f) {
   const source = f.key.slice(0, f.key.indexOf(':')).replace('gno.land', '')
   return [el('h1', {}, `${nameOf(f.key)}: ${f.value || tr('not reported yet')}`),
     ui('p', { className: 'meta' }, f.height ? `${say('Last reported at block {0}.', f.height)} ` : '', 'Kini proves which realm said this, not that it is right. ', link(`${source}$source`, tr('Read its code')), '. ', link(`${REALM}:f/${f.id}`, tr('What depends on it')), '. ', ui('a', { href: `#r/${source.slice(3)}` }, 'More from this realm'), '.'),
-    chart(f), imagine(f), bell('Tell me on Telegram or Discord'),
+    chart(f), imagine(f), bell('Tell me on Telegram or Discord', [f.key]),
     f.history.length > 29 && net.index ? older(f) : null,
     el('ol', { className: 'list panel' }, ...f.history.map((c, i) => el('li', {}, el('h2', {}, i ? `${f.history[i - 1].value} → ${c.value}` : c.value),
       el('p', { className: 'meta' }, `${say(i ? 'Changed at block {0}' : f.history.length > 29 ? 'Oldest change kept at block {0}' : 'First reported at block {0}', c.height)}${c.note ? `: ${c.note}` : ''}`))).reverse())]
@@ -624,10 +624,13 @@ function imagine(f) {
 
 // bell hands over to Bellcote, a project by another team that sends events of
 // any realm to Telegram and Discord. Its page lists each call before it is signed.
-function bell(text) {
-  if (!['main', 'onyx'].includes(query ?? DEFAULT_NET)) return null
-  const q = new URLSearchParams({ net: net.chain, action: 'watchmany', w: `gno.land${REALM}|FactChanged||Kini: facts that changed` })
-  return el('p', { className: 'row' }, el('a', { href: `https://bellcote.vercel.app/sign/?${q}`, target: '_blank', rel: 'noopener' }, tr(text)), el('span', { className: 'note' }, tr('Through Bellcote, by another team. It tells you about every fact on Kini.'), ' ', ui('a', { href: 'https://t.me/BellcoteBot' }, 'Link your chat first'), '.'))
+// One watch per fact, so a reader hears about these facts and no others.
+function bell(text, keys) {
+  if (!['main', 'onyx'].includes(query ?? DEFAULT_NET) || !keys.length) return null
+  const sign = key => `https://bellcote.vercel.app/sign/?${new URLSearchParams({ net: net.chain, action: 'watch', pkg: `gno.land${REALM}`, event: 'FactChanged', attr: 'fact', value: key })}`
+  const links = keys.length === 1 ? [el('a', { href: sign(keys[0]), target: '_blank', rel: 'noopener' }, tr(text))]
+    : [tr(text), ': ', ...keys.flatMap((k, i) => [i ? ', ' : '', el('a', { href: sign(k), target: '_blank', rel: 'noopener' }, k.split(':').pop())])]
+  return el('p', { className: 'row' }, el('span', {}, ...links), el('span', { className: 'note' }, tr('Through Bellcote, by another team. One approval in Adena for each fact.'), ' ', ui('a', { href: 'https://t.me/BellcoteBot' }, 'Link your chat first'), '.'))
 }
 
 // older finds the changes that Kini no longer keeps, in the events of the chain.
@@ -890,7 +893,7 @@ function article(a) {
     a.claims.some(c => c.fact?.startsWith(SANDBOX())) ? sandbox() : null,
     el('p', { className: 'meta' }, say('Revision {0} (', a.revision), el('a', { href: `#h/${a.id}` }, tr('history')), tr('), by '), el('a', { href: `#by/${a.author}` }, a.author), a.editors?.length ? `, ${a.editors.join(', ')}` : ''),
     el('p', { className: 'row' }, follow(a), aloud(a), ui('a', { href: `#e/${a.id}` }, 'Edit'), el('a', { href: `api/feed?${new URLSearchParams(query ? { net: query, a: a.id } : { a: a.id })}` }, 'Feed'), link(`${at('notes')}:${a.id}`, tr('Reader notes'))),
-    bell('Tell me on Telegram or Discord'), bounties(a), share(a)]
+    bell('Tell me on Telegram or Discord', [...new Set(a.claims.map(c => c.fact).filter(Boolean))]), bounties(a), share(a)]
 }
 
 function menu() {

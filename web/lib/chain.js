@@ -9,6 +9,8 @@ const DEFAULT_NET = 'main' // also in index.html
 // The wallet that wrote our articles. Anybody can publish, so alarms about the
 // health of Kini only look at these, and counts of users leave it out.
 export const TEAM = 'g15qvlxrwtsh86nwj5rwzdyyqlaxnkcewnujlzlx'
+// Every wallet the team ever used, including test wallets. None of them is a user.
+export const OURS = new Set([TEAM, 'g1j5vqxwepe29vm3u8rj2ct3a8pxvc23352q67jc'])
 
 export const netNamed = name => NETS[Object.hasOwn(NETS, name ?? '') ? name : DEFAULT_NET]
 export const netOf = url => netNamed(url.searchParams.get('net'))

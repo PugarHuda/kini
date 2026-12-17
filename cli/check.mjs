@@ -26,7 +26,7 @@ const shop = scaffold('gno.land/r/nym-alice123/shop/v0', 'price')
 assert.ok(shop['shop.gno'].startsWith('// Package shop') && shop['shop.gno'].includes('"price"') && shop['gnomod.toml'].includes('nym-alice123/shop/v0'))
 for (const bad of [['shop', 'x'], ['gno.land/r/a/../b', 'x'], ['gno.land/r/a/b', 'x"'], ['gno.land/r/a/b']]) assert.throws(() => scaffold(...bad))
 const call = (caller, pkg_path) => ({ block_height: 5, messages: [{ value: { caller, pkg_path } }] })
-assert.match(users([call('g1x', 'gno.land/r/nym-kiniapp001/cafe/v0'), call('g1y', 'gno.land/r/other'), call('g15qvlxrwtsh86nwj5rwzdyyqlaxnkcewnujlzlx', 'gno.land/r/nym-kiniapp001/kini/v0')], [])[0], /: 1, with 1 /)
+assert.match(users([call('g1x', 'gno.land/r/nym-kiniapp001/cafe/v0'), call('g1y', 'gno.land/r/other'), call('g15qvlxrwtsh86nwj5rwzdyyqlaxnkcewnujlzlx', 'gno.land/r/nym-kiniapp001/kini/v0'), call('g1j5vqxwepe29vm3u8rj2ct3a8pxvc23352q67jc', 'gno.land/r/nym-kiniapp001/sandbox/v0')], [])[0], /: 1, with 1 /)
 
 const chain = (status, left, balance, running = true) => async (_, path, realm) => realm === 'lamp'
   ? { balance, reward: 40000, every: 10800, next: Math.floor(Date.now() / 1000) + 60, running }
