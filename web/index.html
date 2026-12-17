@@ -377,6 +377,7 @@ function route() {
 
 async function draw() {
   clearTimeout(timer)
+  if (document.hidden && shown) return // a tab in the back asks nothing of the node; it catches up when seen
   const edit = /^#e\/([1-9]\d*)$/.exec(location.hash)
   const form = location.hash === '#new' ? write : location.hash === '#check' ? check : edit ? () => change(edit[1]) : null
   if (form) { // a redraw would empty these pages
@@ -911,6 +912,7 @@ function menu() {
 }
 
 addEventListener('hashchange', () => { window.speechSynthesis?.cancel(); scrollTo(0, 0); draw() })
+document.addEventListener('visibilitychange', () => { if (!document.hidden) draw() })
 await speak(lang).catch(() => {}) // the page works in English without that file
 menu()
 draw()
