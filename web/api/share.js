@@ -2,12 +2,13 @@
 // read the title, the status and a picture in its colour; people are sent on to
 // the article.
 import { id, netOf, read, xml } from '../lib/chain.js'
+import { wordFor } from '../lib/story.js'
 import { verdict } from './badge.js'
 
 export function sharePage(article, origin, href, query = '') {
   const [text] = verdict(article, 0)
   const title = article ? `${article.title} · Kini: ${text}` : 'Kini'
-  const about = article ? article.claims.slice(0, 3).map(c => `${c.status}: ${c.text}`).join(' · ') : 'Articles that know when they stop being true'
+  const about = article ? article.claims.slice(0, 3).map(c => `${wordFor(c).toUpperCase()}: ${c.text}`).join(' · ') : 'Articles that know when they stop being true'
   const t = xml(title), d = xml(about), img = article ? `${origin}/api/og?${query}` : `${origin}/og/none.png`
   const oembed = `${origin}/api/oembed?url=${encodeURIComponent(`${origin}/s/${article?.id}${query.includes('net=') ? `?${query.split('&').find(q => q.startsWith('net='))}` : ''}`)}`
   return `<!doctype html><html lang="en"><meta charset="utf-8"><title>${t}</title>` +

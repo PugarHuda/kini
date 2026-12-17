@@ -1,5 +1,6 @@
 // node web/lib/check.mjs: everything in api/, without a network.
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { lasting, svg, verdict } from '../api/badge.js'
 import { card } from '../api/card.js'
 import { sharePage } from '../api/share.js'
@@ -8,11 +9,13 @@ import { reviews } from '../api/claimreview.js'
 import { atom, changesOf } from '../api/feed.js'
 import { answer } from '../api/mcp.js'
 import { oembed, target } from '../api/oembed.js'
+import { diagnose } from '../api/health.js'
 import { id, plain, readIndex, xml } from './chain.js'
+import { conclude, evaluate, events, margin, minus, whatIf, wordFor } from './story.js'
 import { holds, sentences, suggest } from './suggest.js'
 
 const claims = [{ n: 1, status: 'TRUE', text: 'a\nb', now: '5' }, { n: 2, status: 'STALE', text: 'c' }, { n: 4, status: 'NO LONGER TRUE', text: 'd' }]
-assert.equal(verdict({ claims })[0], '1 of 3 no longer true')
+assert.equal(verdict({ claims })[0], '1 of 3 not true')
 assert.equal(verdict({ claims }, 1)[0], 'true')
 assert.equal(verdict({ claims }, 3)[0], 'not found')
 assert.equal(verdict(null)[0], 'not found')
@@ -93,4 +96,34 @@ assert.deepEqual(found('Username-based namespaces are not\ncurrently supported b
 assert.ok(holds('1.50', 'is', '1.5') && !holds('', 'is', '0') && holds('yes', 'is', 'yes'))
 const pages = { json: { articles: [3], more: true }, 'json?page=2': { articles: [2], more: true }, 'json?page=3': { articles: [1], more: false } }
 assert.deepEqual((await readIndex(null, async (_, path) => structuredClone(pages[path]))).articles, [3, 2, 1])
+
+// The rules in story.js say the same as the tables in SPEC.md, which claim_test.gno holds against the realm.
+const spec = readFileSync(new URL('../../SPEC.md', import.meta.url), 'utf8').split('## 3.')[1].split('## 4.')[0]
+const [head, , ...rows] = spec.split('\n').filter(l => l.startsWith('|')).map(l => l.split('|').slice(1, -1).map(c => c.replace(/\*/g, '').trim()))
+assert.equal(rows.length, 5)
+for (const [left, ...cells] of rows) cells.forEach((want, i) => assert.equal(conclude([left, head[i + 1]]), want, `${left} and ${head[i + 1]}`))
+for (const [value, op, want, out] of [['1.10', 'is', '1.1', 'TRUE'], ['-0', 'is', '0', 'TRUE'], ['yes', 'is-not', 'no', 'TRUE'], ['9', 'at-least', '10', 'NO LONGER TRUE'], ['0.3', 'at-most', '0.30', 'TRUE'], ['99999999999999999999', 'at-least', '99999999999999999998', 'TRUE'],
+  ['x', 'at-least', '1', 'NO DATA'], ['98', 'within', '98..102', 'TRUE'], ['103', 'within', '98..102', 'NO LONGER TRUE'], ['1', 'within', '5..2', 'NO DATA'], ['-3', 'within', '-5..-1', 'TRUE']]) assert.equal(evaluate(value, op, want), out, `${value} ${op} ${want}`)
+assert.deepEqual([minus('1.5', '0.25'), minus('1', '2.50'), minus('100', '0'), minus('-1', '-1'), minus('1.', '1')], ['1.25', '-1.5', '100', '0', null])
+
+const base = { n: 1, text: 'b', status: 'TRUE', fact: 'r:x', op: 'at-most', want: '10', now: '7' }
+const above = (article, n, rest) => ({ id: article, claims: [{ n, text: 'c', status: 'TRUE', restsOn: rest }] }), p1 = { article: 1, n: 1, status: 'TRUE', text: 'b' }
+const world = [{ id: 1, claims: [base] }, above(2, 1, [p1]), above(3, 1, [{ article: 2, n: 1, status: 'TRUE' }]), { id: 4, claims: [{ n: 1, status: 'UNSUPPORTED', restsOn: [{ ...p1, not: true }] }] }]
+assert.deepEqual(whatIf(world, 'r:x', '11').map(c => [c.id, c.then]), [['1.1', 'NO LONGER TRUE'], ['2.1', 'UNSUPPORTED'], ['3.1', 'UNSUPPORTED'], ['4.1', 'TRUE']])
+assert.deepEqual(whatIf(world, 'r:x', '10'), [])
+assert.deepEqual(whatIf([{ id: 1, claims: [{ ...base, op: 'at-least', wantFact: 'r:y', want: '5' }] }], 'r:y', '8').map(c => c.then), ['NO LONGER TRUE'])
+const far = (status, op, want, now) => { const m = margin({ status, op, want, now }); return m && [m.way, m.by] }
+assert.deepEqual([far('TRUE', 'at-most', '10', '7'), far('TRUE', 'at-least', '50', '98.9424'), far('NO LONGER TRUE', 'at-least', '50', '3'), far('NO LONGER TRUE', 'at-most', '5', '7'), far('TRUE', 'within', '10..100', '17'), far('NO LONGER TRUE', 'within', '10..100', '7'), far('NO LONGER TRUE', 'within', '10..100', '101'), far('TRUE', 'is', '5', '5'), far('STALE', 'at-most', '5', '5')],
+  [['up', '3'], ['down', '48.9424'], ['up', '47'], ['down', '2'], ['down', '7'], ['up', '3'], ['down', '1'], null, null])
+const broken = { status: 'NO LONGER TRUE', added: 5 }
+assert.deepEqual([wordFor({ ...broken, flips: [[5, 'NO LONGER TRUE']] }), wordFor({ ...broken, flips: [[5, 'TRUE'], [9, 'NO LONGER TRUE']] }), wordFor({ ...broken, flips: [[8, 'NO LONGER TRUE']] }), wordFor(broken), wordFor(base)], ['not true', 'no longer true', 'no longer true', 'not true', 'true'])
+const story = { id: 1, title: 'T', claims: [{ ...base, flips: [[5, 'TRUE'], [9, 'NO LONGER TRUE']] }, { n: 2, text: 'd', until: '2026-01-01T00:00:00Z', status: 'NO LONGER TRUE' }, { n: 3, text: 's', status: 'STALE', reported: 10, maxAge: 20, flips: [[5, 'TRUE']] }] }
+assert.deepEqual(events(story).map(e => [e.n, e.height ?? e.time, e.from, e.to]), [[3, 31, 'TRUE', 'STALE'], [1, 9, 'TRUE', 'NO LONGER TRUE'], [2, '2026-01-01T00:00:00Z', 'TRUE', 'NO LONGER TRUE']])
+assert.match(atom('s', 'w', '/r', 't', events(story).map(e => ({ time: '2026-01-02T00:00:00Z', ...e }))), /NO LONGER TRUE: b.*<\/title>/)
+assert.equal(verdict({ claims: [{ ...broken, n: 1, flips: [[5, 'NO LONGER TRUE']] }] })[0], 'not true')
+
+const lamp = { running: true, balance: 400000, reward: 40000, every: 43200, next: 1000 }, sound = { articles: [{ id: 1, claims: [base] }] }
+assert.deepEqual(diagnose(sound, lamp, 1000), [])
+assert.equal(diagnose(sound, { ...lamp, balance: 40000 }, 1000 + 2 * 43200).length, 2)
+assert.equal(diagnose({ articles: [{ id: 1, claims: [{ ...base, status: 'STALE' }, { ...base, left: 5 }] }] }, null).length, 3)
 console.log('ok')

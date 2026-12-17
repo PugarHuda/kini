@@ -14,5 +14,5 @@ export async function GET(request) {
   const url = new URL(request.url), a = id(url, 'a')
   let out = [502, 'The chain did not answer. Try again later.\n']
   try { out = report(a ? await read(netOf(url), `json/${a}`) : null, id(url, 'c')) } catch {}
-  return new Response(out[1], { status: out[0], headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } })
+  return new Response(out[1], { status: out[0], headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'access-control-allow-origin': '*' } })
 }

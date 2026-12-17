@@ -1,11 +1,14 @@
 name: watch
-# Looks every half hour for claims that changed and for signs that the facts will
+# Looks several times an hour for claims that changed and for signs that the facts will
 # stop being refreshed. To be told, set the secret KINI_WEBHOOK to a Slack or
-# Discord webhook. Copy this file to watch
+# Discord webhook. GitHub starts scheduled jobs late or skips them when it is
+# busy, so there are more slots than needed, and it stops them after 60 days
+# without a commit. https://kini-live.vercel.app/api/health answers 503 when
+# something is wrong, for an uptime monitor elsewhere. Copy this file to watch
 # articles in your own repository, with their numbers after "watch".
 on:
   schedule:
-    - cron: '11,41 * * * *'
+    - cron: '4,19,34,49 * * * *'
   workflow_dispatch:
 permissions:
   contents: read
@@ -38,6 +41,6 @@ jobs:
         run: |
           gh label create kini-health --color e3b25a --description "The facts behind Kini need care" --force
           if [ "$(gh issue list --label kini-health --state open --json number --jq length)" = 0 ]; then
-            { echo "The half-hourly look at the chain found:"; echo; grep '^TROUBLE' found.txt | sed 's/`//g; s/^TROUBLE \(.*\)$/    \1/'; } > body.md
+            { echo "A look at the chain found:"; echo; grep '^TROUBLE' found.txt | sed 's/`//g; s/^TROUBLE \(.*\)$/    \1/'; } > body.md
             gh issue create --label kini-health --title "The facts behind Kini need care" --body-file body.md
           fi

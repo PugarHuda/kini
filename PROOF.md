@@ -44,6 +44,18 @@ Read it as it stood in [block 1900943](https://onyx.testnets.gno.land/r/nym-kini
 
 With the price at 30000, between blocks 1901041 and 1901044, `office.Order` was refused: "claim 1.1 does not hold: NO LONGER TRUE".
 
+## Facts from other teams' realms (`neighbours`)
+
+Sent on 17 December 2026.
+
+| What | Block | Transaction |
+|---|---|---|
+| The realm deployed | 1915276 | `p6Jia0AOehfbCCeEAzWV9a4CVmQVQlypgj9LYFxY9Qk=` |
+| The level of the Rhine at Kaub, 198 cm, read from Almanac | 1915293 | `EepjZfacPBbq4lh9oReHMEhzVhhSRnWqKW69dGTA5Qo=` |
+| GNOT that waits in Guildhall quests, 17 | 1915295 | `k/TJyav1itYBkkDkfw9dEXZ2+3kNqgXafD0Fcdb8p7w=` |
+| [Article 14](https://kini-live.vercel.app/?net=onyx#14) about the Rhine | 1915313 | `vgSq8ede+gsP3hqKGnLOxPXQJRL1p9Nlnh0cpuEi0v8=` |
+| [Article 15](https://kini-live.vercel.app/?net=onyx#15) about Guildhall, Ariadne and Bellcote | 1915316 | `6ZDpgDNMNLSopHPPmGEGm91dUlmf0mrzyVQG4Gn6gSI=` |
+
 ## A bonded report, a challenge and a decision (`witness`)
 
 | What | Block | Transaction |

@@ -1,11 +1,20 @@
-// GET /api/feed or ?a=2: an Atom feed of facts that changed, so any feed reader
-// can tell you when a claim breaks.
-import { blockTime, id, netOf, read, realm, xml } from '../lib/chain.js'
+// GET /api/feed or ?a=2: an Atom feed of claims and facts that changed, so any
+// feed reader can tell you when a claim breaks, goes stale or runs out.
+import { blockTime, id, netOf, read, readIndex, realm, xml } from '../lib/chain.js'
+import { events } from '../lib/story.js'
 
 const MAX = 30
 
+// clean drops line breaks and other control characters, which a title cannot hold.
+const clean = s => String(s).replace(/[\u0000-\u001f\u007f]/g, ' ')
+
 export function atom(self, web, path, title, changes) {
   const entries = changes.map(c => {
+    if (c.to && c.text !== undefined) {
+      const link = `${web}${path}:a/${c.article}`
+      return `<entry><id>${xml(link)}#c-${c.n}-${xml(c.height ?? c.time)}</id><title>${xml(clean(`${c.to}: ${c.text}`))}</title><updated>${xml(c.time)}</updated>` +
+        `<link href="${xml(link)}"/><summary>${xml(`Claim ${c.article}.${c.n} of “${c.title}” went from ${c.from} to ${c.to}${c.height ? ` at block ${c.height}` : ''}.`)}</summary></entry>`
+    }
     const name = c.fact.slice(c.fact.indexOf(':') + 1), link = `${web}${path}:f/${c.factID}`
     return `<entry><id>${xml(link)}#${c.height}</id><title>${xml(`${name} went from ${c.from} to ${c.to}`)}</title><updated>${xml(c.time)}</updated>` +
       `<link href="${xml(link)}"/><summary>${xml(`${c.note ? c.note + '. ' : ''}Reported by ${c.fact} at block ${c.height}.`)}</summary></entry>`
@@ -31,15 +40,22 @@ async function ofArticle(net, article) {
 export async function GET(request) {
   const url = new URL(request.url), net = netOf(url), a = id(url, 'a')
   try {
-    let recent, title = 'Kini: facts that changed'
+    let recent, title = 'Kini: what changed'
     if (a) {
       const article = await read(net, `json/${a}`)
       if (!article) return new Response('No such article', { status: 404 })
-      recent = await ofArticle(net, article)
+      recent = [...events(article), ...await ofArticle(net, article)]
       title = `Kini: ${article.title}`
-    } else recent = (await read(net, 'json')).recent ?? []
-    const times = new Map(await Promise.all([...new Set(recent.map(c => c.height))].map(async h => [h, await blockTime(net, h)])))
-    return new Response(atom(url.href, net.web, realm(net), title, recent.map(c => ({ ...c, time: times.get(c.height) }))), { headers: {
+    } else {
+      const index = await readIndex(net)
+      // ponytail: the claims of the 30 newest articles; ask for ?a= to follow an older one
+      const articles = await Promise.all(index.articles.slice(0, 30).map(x => read(net, `json/${x.id}`)))
+      recent = [...articles.flatMap(x => events(x)), ...index.recent ?? []]
+    }
+    // a deadline has a time and no block, and belongs on top once it has passed
+    recent = recent.sort((x, y) => (y.height ?? Infinity) - (x.height ?? Infinity)).slice(0, MAX)
+    const times = new Map(await Promise.all([...new Set(recent.map(c => c.height).filter(Boolean))].map(async h => [h, await blockTime(net, h)])))
+    return new Response(atom(url.href, net.web, realm(net), title, recent.map(c => ({ ...c, time: c.time ?? times.get(c.height) }))), { headers: {
       'content-type': 'application/atom+xml; charset=utf-8', 'cache-control': 'public, max-age=60, s-maxage=60' } })
   } catch {
     return new Response('The chain did not answer. Try again later.', { status: 502 })

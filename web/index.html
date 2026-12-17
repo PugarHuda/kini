@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Kini: articles that know when they stop being true</title>
 <meta name="description" content="Read Kini articles with their claims checked live against gno.land.">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%2314213a'/><path d='M8 17l5 5 11-12' fill='none' stroke='%23fff' stroke-width='4'/></svg>">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="manifest" href="manifest.webmanifest">
 <style>
 :root{--paper:#f4f6f9;--sheet:#fff;--ink:#14213a;--soft:#5a6780;--rule:#d5dce6;--pen:#c8102e;--ok:#0b6e4f;--old:#8a5a00;color-scheme:light}
@@ -14,8 +14,8 @@ body{margin:0;background:var(--paper);color:var(--ink);font:1.0625rem/1.6 ui-san
 a{color:inherit;text-underline-offset:.18em}
 a:focus-visible{outline:3px solid var(--ok);outline-offset:3px;border-radius:2px}
 header,main,footer{max-width:46rem;margin:auto;padding:0 1.25rem}
-header{display:flex;flex-wrap:wrap;gap:.25rem 1rem;align-items:baseline;padding-top:1.5rem}
-header a{font:700 1.5rem/1 Charter,"Bitstream Charter","Sitka Text",Cambria,serif;text-decoration:none}
+header{display:flex;flex-wrap:wrap;gap:.25rem 1rem;align-items:center;padding-top:1.5rem}
+header a{font:700 1.5rem/1 Charter,"Bitstream Charter","Sitka Text",Cambria,serif;text-decoration:none;display:flex;align-items:center;gap:.5rem}
 header p{margin:0;color:var(--soft);flex:1}
 #net{font-size:.875rem;color:var(--soft);font-variant-numeric:tabular-nums}
 main{background:var(--sheet);border:1px solid var(--rule);border-radius:4px;margin-top:1.25rem;padding:clamp(1.25rem,5vw,3rem);min-height:24rem}
@@ -64,11 +64,12 @@ nav button{margin-left:auto;padding:.1rem .5rem;font-size:.875rem}
 @media print{body{background:#fff;color:#000}nav,.panel,button,.row,#net,footer{display:none!important}main{border:0;padding:0}.print{display:block;border:2px solid;padding:.5rem .75rem;margin:0 0 1.5rem}a{text-decoration:none}}
 footer{color:var(--soft);font-size:.9375rem;padding-block:1.25rem 3rem}
 </style>
-<header><a href="#">Kini</a><p>Articles that know when they stop being true</p><span id="net" role="status"></span></header>
+<header><a href="#"><img src="icon.svg" alt="" width="30" height="30">Kini</a><p>Articles that know when they stop being true</p><span id="net" role="status"></span></header>
 <nav id="nav" aria-label="Pages"></nav>
 <main id="page"><p>Reading the chain…</p></main>
 <footer>Read straight from a public gno.land node, every 5 seconds. There is no server behind this page. <a id="source">Open on gno.land</a></footer>
 <script type="module">
+import { events, margin, whatIf, wordFor } from './lib/story.js'
 const NETS = {
   // index and from: where to read old transactions, and the block before Kini was deployed
   main: { name: 'mainnet', v: 'v0', chain: 'gnoland-1', rpc: 'https://rpc.gno.land', web: 'https://gno.land', index: 'https://indexer.gno.land/graphql/query', from: 2327655 },
@@ -130,6 +131,7 @@ async function readIndex() {
 
 const KIND = { 'TRUE': ['true', '✓ True'], 'NO LONGER TRUE': ['false', '✗ No longer true'], 'STALE': ['stale', '◷ Stale'], 'NO DATA': ['none', '? No data'], 'UNSUPPORTED': ['unsupported', '✗ Unsupported'] }
 const OPS = { 'is': 'is', 'is-not': 'is not', 'at-least': 'is at least', 'at-most': 'is at most', 'within': 'is between' }
+const verdictOf = c => tr(c.status === 'NO LONGER TRUE' ? `✗ ${wordFor(c)[0].toUpperCase()}${wordFor(c).slice(1)}` : KIND[c.status]?.[1] ?? c.status)
 const realmOf = key => key.slice(0, key.indexOf(':')).replace('gno.land', '')
 const nameOf = key => key.slice(key.indexOf(':') + 1)
 const range = want => want.replace('..', ` ${tr('and')} `)
@@ -179,16 +181,16 @@ function said(c) {
 // again is a button that reads a fact again, for facts our own source realms
 // report. Anyone can do it; it costs the reader a little gas.
 function again(key) {
-  const m = /^gno\.land\/r\/nym-kiniapp001\/(sources|pools|govern)\/(v\d+):([\w-]+)$/.exec(key ?? '')
+  const m = /^gno\.land\/r\/nym-kiniapp001\/(sources|pools|govern|neighbours)\/(v\d+):([\w-]+)$/.exec(key ?? '')
   if (!m || m[2] !== net.v) return null
   const said = el('span', { className: 'note', role: 'status' })
   return el('p', { className: 'row' }, action('Read it again now', said, () => send(m[1], 'Report', m[3])), said)
 }
 
 function claimRow(c, before) {
-  const [kind, label] = KIND[c.status] ?? KIND['NO DATA']
+  const [kind] = KIND[c.status] ?? KIND['NO DATA']
   const row = (...about) => el('li', { id: `c-${c.n}`, className: kind + (before && before !== c.status ? ' fresh' : '') },
-    ui('p', { className: 'mark' }, label), el('div', {}, said(c), ...about))
+    el('p', { className: 'mark' }, verdictOf(c)), el('div', {}, said(c), ...about))
   if (c.until) return row(el('p', { className: 'note' }, say('Holds until {0}.', new Date(c.until).toLocaleString(lang, { dateStyle: 'long', timeStyle: 'short' }))))
   if (c.restsOn) return row(ui('p', { className: 'note' }, 'A conclusion. It holds while all of these hold:'),
     el('ul', { className: 'note' }, ...c.restsOn.map(p => el('li', {}, p.status
@@ -196,21 +198,30 @@ function claimRow(c, before) {
   const now = c.now === undefined ? tr('Nothing has been reported yet.') : say('Now {0}, reported at block {1}.', c.now, c.reported)
   return row(el('p', { className: 'note' }, `${tr('Holds while')} `,
     c.factID ? el('a', { href: `#f/${c.factID}` }, nameOf(c.fact)) : nameOf(c.fact), ` ${tr(OPS[c.op] ?? c.op)} ${c.wantFact ? `${nameOf(c.wantFact)} (${c.want || 'not reported'})` : c.op === 'within' ? range(c.want) : c.want}. ${now}`,
-    c.left ? ` ${say('Goes stale in {0} blocks.', c.left)}` : ''), c.note && el('p', { className: 'note' }, `${tr('Why it changed:')} ${c.note}`), since(c), c.since && again(c.fact))
+    c.left ? ` ${say('Goes stale in {0} blocks.', c.left)}` : ''), c.note && el('p', { className: 'note' }, `${tr('Why it changed:')} ${c.note}`), room(c), since(c), c.since && again(c.fact))
+}
+
+// room says how far the value is from where the claim changes.
+function room(c) {
+  const m = c.since === undefined ? null : margin(c) // not for a look at the past
+  if (!m) return null
+  const by = m.share === null ? m.by : `${m.by} (${m.share.toFixed(m.share < 10 ? 1 : 0)}%)`
+  return el('p', { className: 'note' }, say(m.holds ? m.way === 'down' ? 'The value can fall by {0} and this still holds.' : 'The value can rise by {0} and this still holds.'
+    : m.way === 'down' ? 'This would hold if the value fell by {0}.' : 'This would hold if the value rose by {0}.', by))
 }
 
 function since(c) {
   if (c.since === undefined) return null // a look at the past
   const text = c.status === 'TRUE' ? say(c.since === c.added ? 'True since block {0}, when it was written.' : 'True since block {0}.', c.since)
-    : c.status === 'NO LONGER TRUE' ? c.since > c.added ? say('It stopped being true at block {0}, {1} blocks after it was written.', c.since, c.since - c.added) : tr('It was already wrong when it was written.') : ''
+    : c.status === 'NO LONGER TRUE' ? wordFor(c) === 'no longer true' && c.since > c.added ? say('It stopped being true at block {0}, {1} blocks after it was written.', c.since, c.since - c.added) : tr('It was not true when it was written.') : ''
   return text && el('p', { className: 'note' }, text)
 }
 
 function tally(claims) {
   if (!claims.length) return tr('No claims yet')
-  const n = {}
-  for (const c of claims) n[c.status] = (n[c.status] ?? 0) + 1
-  return Object.keys(KIND).filter(k => n[k]).map(k => `${n[k]} ${tr(k.toLowerCase())}`).join(', ')
+  const n = {}, order = Object.keys(KIND), word = c => KIND[c.status] ? wordFor(c) : 'no data'
+  for (const c of [...claims].sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status))) n[word(c)] = (n[word(c)] ?? 0) + 1
+  return Object.entries(n).map(([k, count]) => `${count} ${tr(k)}`).join(', ')
 }
 
 // send asks the Adena wallet to sign one call. networkInfo makes Adena offer the
@@ -266,6 +277,14 @@ function demo() {
     ui('p', { className: 'note' }, 'The office refuses orders while its own published terms are not true. Needs Adena and a little GNOT for gas.'))
 }
 
+// TEMPLATES fill the form with a page that has one claim, to be rewritten.
+const TEMPLATES = [
+  ['Terms that my realm follows', { title: 'Terms of my realm', body: 'What my realm promises, in one paragraph. [claim 1] My realm reads this claim before it works, with kini.Require, and refuses when it does not hold.', text: 'The price is 100 or less', fact: 'gno.land/r/name/realm:price', op: 'at-most', want: '100', maxAge: 0 }],
+  ['Documentation with a number in it', { title: 'How many validators does gno.land have?', body: `There are {{gno.land${at('sources')}:validators}} validators now. [claim 1]`, text: 'There are at least 10 validators', fact: `gno.land${at('sources')}:validators`, op: 'at-least', want: '10', maxAge: 400000 }],
+  ['A reason for a proposal', { title: 'Why this proposal', body: 'What should change, and why. [claim 1] If the reason is gone before the vote ends, the proposal can stop itself with kini.Require.', text: 'GovDAO T1 members have 3 votes each', fact: `gno.land${at('govern')}:t1-votes`, op: 'is', want: '3', maxAge: 400000 }],
+  ['A goal that should become true', { title: 'Our next milestone', body: 'What we are working towards. [claim 1] The claim is not true yet. The page shows it in the block in which it is reached.', text: 'At least 1000 names are registered', fact: `gno.land${at('sources')}:registered-names`, op: 'at-least', want: '1000', maxAge: 150000 }],
+]
+
 function write() {
   document.title = 'Write · Kini'
   const form = el('form', { className: 'write' })
@@ -295,6 +314,9 @@ function write() {
   }, () => { location.hash = '' })
   form.onsubmit = e => { e.preventDefault(); button.click() }
   form.append(button, said)
+  const starts = el('select', {}, ui('option', { value: '' }, 'Start from an empty page'), ...TEMPLATES.map((t, i) => ui('option', { value: i }, t[0])))
+  starts.onchange = () => { for (const [name, value] of Object.entries(TEMPLATES[starts.value]?.[1] ?? {})) form.elements[name].value = value }
+  form.prepend(el('label', {}, tr('Template'), starts))
   if (draft) for (const [name, value] of Object.entries(draft)) form.elements[name].value = value
   draft = null
   return [ui('h1', {}, 'Write an article'), ui('p', {}, 'Every article needs at least one claim that the chain can check. See ', ui('a', { href: '#f' }, 'all facts'), '.'), form]
@@ -338,10 +360,11 @@ let shown = '', shownAt = null, last = {}, timer = 0
 // page is on gno.land.
 function route() {
   if (location.hash === '#status') return [() => health(), status, '']
+  if (location.hash === '#log') return [() => detailed(readIndex()), log, '']
   if (/^#r\/[a-z0-9/_.-]+$/.test(location.hash)) return [() => health(`/r/${location.hash.slice(3)}`), data => source(data, `/r/${location.hash.slice(3)}`), '']
   const [, kind, id] = /^#(?:(f|by|h)(?:\/|$))?([\w]*)$/.exec(location.hash) ?? []
   if (kind === 'h' && /^\d+$/.test(id)) return [() => history(Number(id)), changes, `:a/${id}`]
-  if (kind === 'f') return /^\d+$/.test(id) ? [`json/f/${id}`, fact, `:f/${id}`] : ['json/f', facts, ':f']
+  if (kind === 'f') return /^\d+$/.test(id) ? [() => factPage(Number(id)), fact, `:f/${id}`] : ['json/f', facts, ':f']
   if (kind === 'by' && id) return [() => detailed(readIndex()), data => author(data, id), '']
   return /^\d+$/.test(id) ? [`json/${id}`, article, `:a/${id}`] : [readIndex, index, '', true]
 }
@@ -534,15 +557,77 @@ function facts(list) {
   return [ui('h1', {}, 'Facts'), ui('p', {}, 'What gno.land realms have reported, newest first.'), finder(rows, 'Search facts'), rows]
 }
 
+// factPage reads a fact, and the articles that its what-if needs.
+async function factPage(id) {
+  const [f, index] = await Promise.all([read(`json/f/${id}`), readIndex().catch(() => ({ articles: [] }))])
+  return f && { ...f, articles: index.articles }
+}
+
 function fact(f) {
   if (!f) return [ui('h1', {}, 'No such fact'), el('p', {}, ui('a', { href: '#f' }, 'See all facts'))]
   document.title = `${nameOf(f.key)} · Kini`
   const source = f.key.slice(0, f.key.indexOf(':')).replace('gno.land', '')
   return [el('h1', {}, `${nameOf(f.key)}: ${f.value || tr('not reported yet')}`),
     ui('p', { className: 'meta' }, f.height ? `${say('Last reported at block {0}.', f.height)} ` : '', 'Kini proves which realm said this, not that it is right. ', link(`${source}$source`, tr('Read its code')), '. ', link(`${REALM}:f/${f.id}`, tr('What depends on it')), '. ', ui('a', { href: `#r/${source.slice(3)}` }, 'More from this realm'), '.'),
+    chart(f), imagine(f), bell('Tell me on Telegram or Discord'),
     f.history.length > 29 && net.index ? older(f) : null,
     el('ol', { className: 'list panel' }, ...f.history.map((c, i) => el('li', {}, el('h2', {}, i ? `${f.history[i - 1].value} → ${c.value}` : c.value),
       el('p', { className: 'meta' }, `${say(i ? 'Changed at block {0}' : f.history.length > 29 ? 'Oldest change kept at block {0}' : 'First reported at block {0}', c.height)}${c.note ? `: ${c.note}` : ''}`))).reverse())]
+}
+
+const svg = (tag, attrs, ...children) => {
+  const node = document.createElementNS('http://www.w3.org/2000/svg', tag)
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v)
+  node.append(...children)
+  return node
+}
+
+// chart draws a number over time as steps, because a value holds until the next
+// report. The list under it has every point in words.
+function chart(f) {
+  const points = f.history.map(c => ({ ...c, y: Number(c.value) })).filter(c => c.value !== '' && Number.isFinite(c.y))
+  if (points.length < 3 || points.length !== f.history.length) return null
+  const end = Math.max(f.height, points.at(-1).height + 1), start = points[0].height, ys = points.map(p => p.y), low = Math.min(...ys), high = Math.max(...ys)
+  const W = 640, H = 180, x = h => 4 + (W - 8) * (h - start) / (end - start), y = v => H - 12 - (H - 24) * (high === low ? .5 : (v - low) / (high - low))
+  const path = points.map((p, i) => `${i ? `H${x(p.height).toFixed(1)}V` : `M${x(p.height).toFixed(1)} `}${y(p.y).toFixed(1)}`).join('') + `H${x(end)}`
+  const dot = svg('circle', { r: 5, fill: 'var(--ink)', stroke: 'var(--sheet)', 'stroke-width': 2, visibility: 'hidden' }), line = svg('path', { d: path, fill: 'none', stroke: 'var(--ink)', 'stroke-width': 2, 'stroke-linejoin': 'round', 'vector-effect': 'non-scaling-stroke' })
+  const pic = svg('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': say('{0} went from {1} to {2}. Lowest {3}, highest {4}.', nameOf(f.key), points[0].value, points.at(-1).value, low, high), style: 'width:100%;display:block;touch-action:pan-y' },
+    ...[low, high].map(v => svg('path', { d: `M0 ${y(v)}H${W}`, stroke: 'var(--rule)', 'vector-effect': 'non-scaling-stroke' })), line, dot)
+  // where claims about this number change, if that is in the picture
+  const marks = [...new Set(f.articles.flatMap(a => a.claims).filter(c => c.fact === f.key && !c.wantFact && c.op !== 'is-not').flatMap(c => c.want.split('..')))].filter(w => w !== '' && Number(w) > low && Number(w) < high).slice(0, 3)
+  for (const w of marks) pic.prepend(svg('path', { d: `M0 ${y(w)}H${W}`, stroke: 'var(--pen)', 'stroke-dasharray': '4 4', 'vector-effect': 'non-scaling-stroke' }), svg('text', { x: 4, y: y(w) - 5, fill: 'var(--soft)', 'font-size': 13 }, say('a claim turns at {0}', w)))
+  const label = el('p', { className: 'note' }), rest = say('Lowest {0}, highest {1}, from block {2} to {3}.', low, high, start, end)
+  label.textContent = rest
+  pic.onpointermove = e => {
+    const box = pic.getBoundingClientRect(), at = start + (end - start) * (e.clientX - box.left) / box.width, p = points.findLast(p => p.height <= at) ?? points[0]
+    dot.setAttribute('cx', x(p.height)); dot.setAttribute('cy', y(p.y)); dot.setAttribute('visibility', 'visible')
+    label.textContent = `${p.value}, ${say('from block {0}', p.height)}${p.note ? `: ${p.note}` : ''}`
+  }
+  pic.onpointerleave = () => { dot.setAttribute('visibility', 'hidden'); label.textContent = rest }
+  return el('figure', { style: 'margin:1.5rem 0 0' }, pic, label)
+}
+
+// imagine shows which claims would change if the fact had another value. The
+// browser works it out with the same rules, and nothing is sent.
+function imagine(f) {
+  if (!f.articles.some(a => a.claims.some(c => c.fact === f.key || c.wantFact === f.key))) return null
+  const field = el('input', { value: f.value, ariaLabel: tr('Another value'), style: 'width:12rem' }), out = el('ul', { className: 'note' }), said = el('p', { className: 'note', role: 'status' })
+  field.oninput = () => {
+    const turned = whatIf(f.articles, f.key, field.value.trim())
+    said.textContent = field.value.trim() === f.value ? tr('That is the value now.') : turned.length ? say('{0} claims would change:', turned.length) : tr('No claim would change.')
+    out.replaceChildren(...turned.map(c => el('li', { className: KIND[c.then][0] }, el('a', { href: `#${c.article.id}` }, c.text), `: ${tr(wordFor(c))} → ${tr(c.then === 'NO LONGER TRUE' && c.status !== 'TRUE' ? 'not true' : c.then.toLowerCase())}`)))
+  }
+  field.oninput()
+  return el('section', { className: 'panel' }, ui('h2', {}, 'What if it changed?'), ui('p', { className: 'note' }, 'Try a value. This page works out what would break, with the rules of the realm. Nothing is sent.'),
+    el('p', { className: 'row' }, field), said, out)
+}
+
+// bell hands over to Bellcote, a project by another team that sends events of
+// any realm to Telegram and Discord. Its page lists each call before it is signed.
+function bell(text) {
+  if (!['main', 'onyx'].includes(query ?? DEFAULT_NET)) return null
+  const q = new URLSearchParams({ net: net.chain, action: 'watchmany', w: `gno.land${REALM}|FactChanged||Kini: facts that changed` })
+  return el('p', { className: 'row' }, el('a', { href: `https://bellcote.vercel.app/sign/?${q}`, target: '_blank', rel: 'noopener' }, tr(text)), el('span', { className: 'note' }, tr('Through Bellcote, by another team. It tells you about every fact on Kini.'), ' ', ui('a', { href: 'https://t.me/BellcoteBot' }, 'Link your chat first'), '.'))
 }
 
 // older finds the changes that Kini no longer keeps, in the events of the chain.
@@ -597,8 +682,6 @@ async function health(of = '') {
   return { ...index, facts, lamp }
 }
 
-const verdictOf = c => tr(KIND[c.status]?.[1] ?? c.status)
-
 function status({ articles, facts, height, lamp }) {
   document.title = 'Status · Kini'
   const claims = articles.flatMap(a => a.claims.filter(c => !c.until).map(c => ({ ...c, article: a })))
@@ -610,7 +693,21 @@ function status({ articles, facts, height, lamp }) {
   return [ui('h1', {}, 'What holds on gno.land right now'),
     el('p', {}, `${well}/${claims.length} ${tr('claims are true.')}${stale ? ` ${stale} ${tr('rest on old data.')}` : ''} ${facts.filter(f => f.value).length} ${tr('facts, reported by this many realms:')} ${new Set(facts.map(f => realmOf(f.key))).size}.`),
     lamp ? keeper(lamp) : null,
-    ui('p', { className: 'note' }, 'Each bar covers up to 30 days, or the life of the claim if it is younger. It does not show when data was too old in the past.'), finder(list, 'Search claims'), list]
+    ui('p', { className: 'note' }, 'Each bar covers up to 30 days, or the life of the claim if it is younger. It does not show when data was too old in the past.'), finder(list, 'Search claims'), list, el('p', { className: 'panel' }, ui('a', { href: '#log' }, 'What changed'))]
+}
+
+// log is what happened to every claim, newest first, and a shelf for the
+// sentences that were true once.
+function log({ articles, height }) {
+  document.title = 'What changed · Kini'
+  const all = articles.flatMap(a => events(a)).sort((a, b) => (b.height ?? height) - (a.height ?? height)).slice(0, 100)
+  const gone = articles.flatMap(a => a.claims.filter(c => c.status === 'NO LONGER TRUE' && wordFor(c) === 'no longer true').map(c => ({ ...c, article: a })))
+  const list = el('ul', { className: 'list' }, ...all.map(e => el('li', { className: KIND[e.to]?.[0] }, el('p', { className: 'mark', style: 'margin:0' }, `${tr(e.from.toLowerCase())} → ${tr(e.to.toLowerCase())}`),
+    el('a', { href: `#${e.article}` }, e.text), el('p', { className: 'meta' }, `${e.title}. ${e.height ? say('Block {0}', e.height) : new Date(e.time).toLocaleString(lang)}`))))
+  return [ui('h1', {}, 'What changed'), ui('p', {}, 'Every moment at which a claim changed its status, read from the chain.'), finder(list, 'Search claims'),
+    all.length ? list : ui('p', {}, 'Nothing has changed yet.'),
+    gone.length ? ui('h2', { className: 'panel' }, 'They were true once') : null,
+    el('ul', { className: 'list' }, ...gone.map(c => el('li', {}, said(c), el('p', { className: 'meta' }, say('True for {0} blocks, until block {1}.', c.since - c.added, c.since), ' ', el('a', { href: `#${c.article.id}` }, c.article.title)))))]
 }
 
 // keeper shows the paid job that refreshes the facts, and what it costs.
@@ -637,6 +734,21 @@ function source({ articles, facts, height }, path) {
       : ui('p', {}, 'This realm has not reported anything.'),
     list, claims.length ? ui('h2', { className: 'panel' }, 'Claims that rely on it') : null,
     el('ul', { className: 'list' }, ...claims.map(c => el('li', {}, el('p', { className: 'meta' }, verdictOf(c)), el('a', { href: `#${c.article.id}` }, c.text), bar(c, height))))]
+}
+
+// aloud reads the claims with their status, then the paragraphs that still hold.
+function aloud(a) {
+  if (!('speechSynthesis' in window)) return null
+  const button = ui('button', { type: 'button' }, 'Read it to me')
+  button.onclick = () => {
+    if (speechSynthesis.speaking) return speechSynthesis.cancel()
+    const words = [a.title, ...a.claims.map(c => `${tr(wordFor(c))}: ${c.text}`), ...prose(a.body, a.live, a.claims).filter(p => !p.className).map(p => p.textContent)]
+    const speech = new SpeechSynthesisUtterance(words.join('. '))
+    speech.onend = speech.onerror = () => { button.textContent = tr('Read it to me') }
+    button.textContent = tr('Stop')
+    speechSynthesis.speak(speech)
+  }
+  return button
 }
 
 // told is the part of an article that changes with the data.
@@ -777,8 +889,8 @@ function article(a) {
     el('h1', {}, a.title), body, replay(a, body),
     a.claims.some(c => c.fact?.startsWith(SANDBOX())) ? sandbox() : null,
     el('p', { className: 'meta' }, say('Revision {0} (', a.revision), el('a', { href: `#h/${a.id}` }, tr('history')), tr('), by '), el('a', { href: `#by/${a.author}` }, a.author), a.editors?.length ? `, ${a.editors.join(', ')}` : ''),
-    el('p', { className: 'row' }, follow(a), ui('a', { href: `#e/${a.id}` }, 'Edit'), el('a', { href: `api/feed?${new URLSearchParams(query ? { net: query, a: a.id } : { a: a.id })}` }, 'Feed'), link(`${at('notes')}:${a.id}`, tr('Reader notes'))),
-    bounties(a), share(a)]
+    el('p', { className: 'row' }, follow(a), aloud(a), ui('a', { href: `#e/${a.id}` }, 'Edit'), el('a', { href: `api/feed?${new URLSearchParams(query ? { net: query, a: a.id } : { a: a.id })}` }, 'Feed'), link(`${at('notes')}:${a.id}`, tr('Reader notes'))),
+    bell('Tell me on Telegram or Discord'), bounties(a), share(a)]
 }
 
 function menu() {
@@ -787,7 +899,7 @@ function menu() {
     el('button', { type: 'button', lang: other, onclick: async () => { await speak(other); shown = ''; menu(); draw() } }, other === 'id' ? 'Bahasa Indonesia' : 'English'))
 }
 
-addEventListener('hashchange', () => { scrollTo(0, 0); draw() })
+addEventListener('hashchange', () => { window.speechSynthesis?.cancel(); scrollTo(0, 0); draw() })
 await speak(lang).catch(() => {}) // the page works in English without that file
 menu()
 draw()

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { prove, root, verify } from './proof.mjs'
-import { badges, check, lint, message, watch } from './kini.mjs'
+import { badges, check, fix, lint, message, scaffold, score, users, watch } from './kini.mjs'
 
 const md = 'x https://kini-live.vercel.app/api/badge?a=7 y https://kini-live.vercel.app/api/badge?a=6&amp;c=2&amp;net=main https://kini-live.vercel.app/api/badge?a=x'
 assert.deepEqual(badges(md), [{ article: 7, claim: 0, net: null }, { article: 6, claim: 2, net: 'main' }])
@@ -17,6 +17,16 @@ assert.equal((await check([['a.md', 'none']], undefined, get))[0].bad, true)
 
 const facts = [{ id: 1, key: 'gno.land/r/nym-kiniapp001/sources/v0:validators', value: '17' }]
 assert.deepEqual(lint([['a.md', 'There are 20 validators. There are 17 validators. I ate 3 cakes today.']], facts).map(l => l.bad), [true, false, false])
+
+const doc = 'There are 20 validators. There are 17 validators.\nThere are 20 validators on a chain with 20 friends.'
+assert.equal(score([['a', 'There are 20 validators. There are 17 validators.']], facts), 'Fresh: 1 of 2 sentences that a fact covers fit it (50%)')
+assert.equal(fix(doc, facts).text, doc.replace('20', '17')) // the last sentence has 20 twice, so a person decides
+assert.deepEqual(fix('There are 1,200 validators. There are 20% validators.', facts).done, [])
+const shop = scaffold('gno.land/r/nym-alice123/shop/v0', 'price')
+assert.ok(shop['shop.gno'].startsWith('// Package shop') && shop['shop.gno'].includes('"price"') && shop['gnomod.toml'].includes('nym-alice123/shop/v0'))
+for (const bad of [['shop', 'x'], ['gno.land/r/a/../b', 'x'], ['gno.land/r/a/b', 'x"'], ['gno.land/r/a/b']]) assert.throws(() => scaffold(...bad))
+const call = (caller, pkg_path) => ({ block_height: 5, messages: [{ value: { caller, pkg_path } }] })
+assert.match(users([call('g1x', 'gno.land/r/nym-kiniapp001/cafe/v0'), call('g1y', 'gno.land/r/other'), call('g15qvlxrwtsh86nwj5rwzdyyqlaxnkcewnujlzlx', 'gno.land/r/nym-kiniapp001/kini/v0')], [])[0], /: 1, with 1 /)
 
 const chain = (status, left, balance, running = true) => async (_, path, realm) => realm === 'lamp'
   ? { balance, reward: 40000, every: 10800, next: Math.floor(Date.now() / 1000) + 60, running }

@@ -1,3 +1,5 @@
+<img src="web/icon.svg" alt="" width="72">
+
 # Kini
 
 **Articles that know when they stop being true.**
@@ -19,12 +21,13 @@ Live on mainnet since 16 December 2026, as `v0`. The Onyx testnet has the same c
 | Demo shop | https://gno.land/r/nym-kiniapp001/cafe/v0 |
 | Break an article yourself | https://kini-live.vercel.app/#8 |
 | What holds right now, claim by claim | https://kini-live.vercel.app/#status |
+| What changed, and what was true once | https://kini-live.vercel.app/#log |
 | Check your own text against the chain | https://kini-live.vercel.app/#check |
 | Proof, transaction by transaction | [PROOF.md](PROOF.md) |
 | Feed of changes | https://kini-live.vercel.app/api/feed |
 | The testnet copy, where trying things is free | https://kini-live.vercel.app/?net=onyx |
 
-**In two minutes, with no wallet:** open [article 8](https://kini-live.vercel.app/#8), choose "Watch how this article changed" and press Play. You see a claim break, its conclusion fall and its paragraph get struck out, block by block. Then open a fact to see its history and the source code of the realm that reported it.
+**In two minutes, with no wallet:** open [article 8](https://kini-live.vercel.app/#8), choose "Watch how this article changed" and press Play. You see a claim break, its conclusion fall and its paragraph get struck out, block by block. Then open the [number itself](https://kini-live.vercel.app/#f/2) and type 11 under "What if it changed?": the page works out which claims would fall, before anybody touches the chain.
 
 **With a wallet, in thirty seconds:** open [article 8](https://kini-live.vercel.app/#8), set the sandbox number to 11, and watch its claim break, its conclusion fall and its paragraph get struck out. Set it back to 7.
 
@@ -48,6 +51,7 @@ Live on mainnet since 16 December 2026, as `v0`. The Onyx testnet has the same c
 - **History**: every version of the text, with what changed, is read back from the transactions themselves. An author can edit, but each version shows up, or a warning that one is missing.
 - A **conclusion** rests on other claims, in any article by any author. When one of them breaks, every conclusion above it becomes UNSUPPORTED. It never becomes false: it may still be right, but nothing supports it. Write `!1.2` for a claim that must not hold. For the same reason, "this conclusion does not hold" is never proven.
 - A **fact page** lists everything that depends on it, through every level of conclusions. An article names the root cause, and `?at=<block>` shows how its claims stood earlier. [SPEC.md](SPEC.md) has every rule as a tested table.
+- **How close it is**: each claim says how far its value can move before it breaks, and a fact can be tried with another value to see what would fall.
 - The **status is never stored**. It is worked out from the fact on every read, so it cannot lag behind the data. Old data is called STALE, not TRUE.
 
 | Package | What it does |
@@ -66,6 +70,7 @@ These realms bring facts in. Anyone can call them, and none needs a server:
 | `r/nym-kiniapp001/govern/v0` | GovDAO: votes per tier, proposals, who may use `maketx run`, which code runs it, what a validator pays |
 | `r/nym-kiniapp001/derive/v0` | A new fact from two others, such as a percentage. It refuses old inputs |
 | `r/nym-kiniapp001/pools/v0` | GnoSwap: pool size, price, four fees, which code runs it |
+| `r/nym-kiniapp001/neighbours/v0` | Numbers from realms of other teams: Guildhall, Ariadne, Bellcote, and the level of the Rhine from Almanac. On the testnet so far, see [article 14](https://kini-live.vercel.app/?net=onyx#14) |
 | `r/nym-kiniapp001/panel/v0` | Several people report a number; the median becomes the fact |
 | `r/nym-kiniapp001/witness/v0` | One person reports something, with a bond, a challenge period, and 1, 3 or 5 judges named up front |
 | `r/nym-kiniapp001/lamp/v0` | A paid job on [Lamplighter](https://gno.land/r/g1zjumaghw5cgzhyj46eygvd452p6the6n56dppx/lamplighter/registry/v2), a scheduler by another team, that refreshes one of two facts every 12 hours. Readers can refresh any fact themselves with one button |
@@ -76,17 +81,24 @@ And these build on it:
 |---|---|
 | `r/nym-kiniapp001/pledge/v0` | Locks coins that are paid out once a claim becomes true, or returned |
 | `r/nym-kiniapp001/notes/v0` | Reader notes, shown only when people who disagree elsewhere both find them useful |
-| `web/index.html` | A live reader in one static file with no dependencies. It can also write, through Adena |
-| `web/api` | A badge, an embeddable card, share links with a preview in the status colour, a feed, a check for scripts, ClaimReview data and an MCP server |
+| `web/index.html` | A live reader in static files with no dependencies. It can also write, through Adena |
+| `web/api` | A badge, an embeddable card, share links with a preview in the status colour, a feed, a check for scripts, a health check, ClaimReview data and an MCP server |
+| `web/embed.js` | Puts a live mark behind any sentence on any website |
 | `action.yml` | A GitHub Action that fails when a claim breaks |
-| `cli` | The same from a terminal, plus a check of plain sentences, a monitor, and proofs |
+| `cli` | The same from a terminal, plus a check of plain sentences that can correct them, a new realm to start from, a monitor, and proofs |
 | `extension` | A browser extension that marks sentences on docs.gno.land |
 | `vscode` | Shows the status of a badge while you edit Markdown |
 | `examples` | Two small realms to copy from: one reports a fact, one stops when its terms break |
 
 ## Use it from your realm
 
-Report a fact, one line where your value changes:
+Start with a realm that works, with its test:
+
+```sh
+npx github:PugarHuda/kini new gno.land/r/<your name>/shop/v0 price
+```
+
+Or add it to one you have. Report a fact, one line where your value changes:
 
 ```go
 import "gno.land/r/nym-kiniapp001/kini/v0"
@@ -136,6 +148,13 @@ Where a badge does not fit, such as a blog, embed a live card:
 <iframe src="https://kini-live.vercel.app/api/card?a=7" width="100%" height="220" style="border:0" title="Kini"></iframe>
 ```
 
+To mark single sentences on your own site, such as a docs page, name the claim behind each:
+
+```html
+<span data-kini="11.2">A signing key can be replaced every 600 blocks</span>
+<script src="https://kini-live.vercel.app/embed.js" async></script>
+```
+
 To post an article on social media, share `https://kini-live.vercel.app/s/7`. Its preview shows the status in colour.
 
 ## Fail a build when a claim breaks
@@ -164,7 +183,9 @@ Other scripts can call `https://kini-live.vercel.app/api/check?a=2`, which answe
 
 ```sh
 npx github:PugarHuda/kini check README.md        # badges whose claim broke
-npx github:PugarHuda/kini lint docs/*.md         # sentences that contradict a fact on chain
+npx github:PugarHuda/kini lint docs/*.md         # sentences that contradict a fact on chain, and a score
+npx github:PugarHuda/kini lint --fix docs/*.md   # corrects the number where nothing is left to guess
+npx github:PugarHuda/kini stats                  # who uses Kini, without our own wallet
 npx github:PugarHuda/kini watch --state s.json   # what changed since the last run
 npx github:PugarHuda/kini prove 8 > proof.json   # every version of an article, with Merkle proofs
 npx github:PugarHuda/kini verify proof.json      # check them offline
@@ -172,7 +193,7 @@ npx github:PugarHuda/kini verify proof.json      # check them offline
 
 `lint` matches words and numbers without an AI model. It misses things and can be wrong, so a person decides. `check` and `lint` also work with [pre-commit](https://pre-commit.com).
 
-To be told when a claim breaks, copy [`watch.yml`](.github/workflows/watch.yml) and set the secret `KINI_WEBHOOK` to a Slack or Discord webhook. It also warns before the facts stop being refreshed.
+To be told when a claim breaks, copy [`watch.yml`](.github/workflows/watch.yml) and set the secret `KINI_WEBHOOK` to a Slack or Discord webhook. It also warns before the facts stop being refreshed. GitHub starts such jobs late when it is busy, so for something stricter point an uptime monitor at [`/api/health`](https://kini-live.vercel.app/api/health), which answers 503 when a claim is stale or about to be, or when the refresh job is in trouble. Readers who prefer Telegram or Discord find a link to [Bellcote](https://bellcote.vercel.app), by another team, on every article.
 
 `verify` works out the hash of the block from the transaction upwards. It proves that a text was published in that block if you trust the block hash, which you can compare with any explorer. It does not prove a status, because the chain does not sign the pages of a realm.
 
@@ -193,7 +214,9 @@ The assistant can then look up a claim about gno.land before it repeats it, or p
 ## Limits
 
 - Kini proves **which realm** reported a value, not that the realm is honest. Read the code behind a fact before you trust it.
-- It knows nothing outside gno.land unless a realm reports it.
+- It knows nothing outside gno.land unless a realm reports it. The Rhine level comes from Almanac, so it is as good as Almanac's keepers.
+- "What if" and the distance to breaking are worked out in the browser with a copy of the rules. Tests hold that copy against the tables in [SPEC.md](SPEC.md).
+- `lint --fix` only touches a sentence that says a fact is exactly one number, and has that number once. Read the diff.
 - A fact is as fresh as its last report. Claims that need fresh data should set a maximum age.
 - `witness` facts are only as good as the judges, whom the author names up front. They can be friends of the author, so look at who they are. Nobody is drawn at random, because Gno gives a realm no number that nobody can predict: whoever sends the drawing could repeat it until it suits them. Bonds are capped at 10 GNOT.
 - `panel` facts are only as good as the members, who are chosen by whoever creates the panel.

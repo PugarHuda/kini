@@ -1,6 +1,7 @@
 // GET /api/badge?a=2 or ?a=2&c=1: a live status badge for a README or a web page.
 // ?by=<address> says how long the claims of one author have held.
 import { id, netOf, read, readIndex, xml } from '../lib/chain.js'
+import { wordFor } from '../lib/story.js'
 
 const COLOR = { 'TRUE': '#0b6e4f', 'NO LONGER TRUE': '#c8102e', 'UNSUPPORTED': '#c8102e', 'STALE': '#8a5a00', 'NO DATA': '#5a6780' }
 const WORST = ['NO LONGER TRUE', 'UNSUPPORTED', 'STALE', 'NO DATA', 'TRUE']
@@ -10,9 +11,10 @@ export function verdict(article, claim) {
   const claims = (article?.claims ?? []).filter(c => !claim || c.n === claim)
   if (!claims.length) return ['not found', COLOR['NO DATA']]
   const status = WORST.find(s => claims.some(c => c.status === s)) ?? 'NO DATA'
-  const n = claims.filter(c => c.status === status).length
+  const same = claims.filter(c => c.status === status), n = same.length
+  const word = same.every(c => wordFor(c) === 'not true') ? 'not true' : status.toLowerCase()
   const all = n === claims.length
-  return [(all ? '' : `${n} of ${claims.length} `) + status.toLowerCase(), COLOR[status]]
+  return [(all ? '' : `${n} of ${claims.length} `) + word, COLOR[status]]
 }
 
 export function svg(text, color) {

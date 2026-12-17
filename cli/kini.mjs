@@ -4,12 +4,15 @@
 //
 //   npx github:PugarHuda/kini check README.md       badges whose claim broke
 //   npx github:PugarHuda/kini lint docs/*.md        sentences that a fact contradicts
+//                                                add --fix to correct the numbers
+//   npx github:PugarHuda/kini new my-shop price     a realm that reports a fact
+//   npx github:PugarHuda/kini stats                 who uses Kini, from the index
 //   npx github:PugarHuda/kini watch --state f.json  what changed since the last run
 //   npx github:PugarHuda/kini prove 7 > proof.json  every version of an article, with proofs
 //   npx github:PugarHuda/kini verify proof.json     check such a file, without a network
 //
 // --net main or --net onyx chooses the chain. Exit code 1 means something is wrong.
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { netNamed, read, readFacts, readIndex, realm } from '../web/lib/chain.js'
 import { suggest, TRUSTED } from '../web/lib/suggest.js'
@@ -41,6 +44,112 @@ export function lint(files, facts) {
   return files.flatMap(([name, text]) => suggest(text, facts).map(s => ({ bad: s.holds === false, line: s.fact
     ? `${name}: ${s.holds ? 'ok' : 'WRONG?'}: "${clean(s.sentence)}" ${clean(s.fact.slice(s.fact.indexOf(':') + 1))} is ${clean(s.now)}`
     : `${name}: no fact covers: "${clean(s.sentence)}"` })))
+}
+
+// score says how many of the sentences that a fact covers fit it.
+export function score(files, facts) {
+  const covered = files.flatMap(([, text]) => suggest(text, facts)).filter(s => s.fact), fits = covered.filter(s => s.holds).length
+  return covered.length ? `Fresh: ${fits} of ${covered.length} sentences that a fact covers fit it (${Math.floor(100 * fits / covered.length)}%)` : 'No fact covers a sentence here'
+}
+
+// fix puts the value on chain where a sentence has another number. It only does so
+// when nothing is left to guess: the sentence says the fact is exactly a number, it
+// stands in the text once, word for word, and the number stands in it once.
+export function fix(text, facts) {
+  const done = []
+  for (const s of suggest(text, facts)) {
+    const at = text.indexOf(s.sentence), number = new RegExp(`(?<![\\d.,])${String(s.want).replace('.', '\\.')}(?![\\d%]|[.,]\\d)`, 'g')
+    if (s.holds !== false || s.op !== 'is' || !/^\d+(\.\d+)?$/.test(s.now) || at < 0 || text.indexOf(s.sentence, at + 1) >= 0 || s.sentence.match(number)?.length !== 1) continue
+    const right = s.sentence.replace(number, s.now)
+    text = text.slice(0, at) + right + text.slice(at + s.sentence.length)
+    done.push(`"${clean(s.sentence)}" now says ${s.now}`)
+  }
+  return { text, done }
+}
+
+// scaffold is a realm that reports one fact, with its test.
+export function scaffold(path, fact) {
+  const name = /^gno\.land\/r\/[a-z0-9-]+(?:\/[a-z0-9_]+)*\/(?!v\d+$)([a-z][a-z0-9_]*)(?:\/v\d+)?$/.exec(path)?.[1]
+  if (!name) throw new Error('Give the path of your realm, such as gno.land/r/nym-alice123/shop/v0')
+  if (!/^[a-z0-9][a-z0-9._-]{0,63}$/.test(fact ?? '')) throw new Error('Give the name of a fact, such as price')
+  const kini = `gno.land${realm(netNamed())}`
+  return {
+    'gnomod.toml': `module = "${path}"\ngno = "0.9"\n`,
+    [`${name}.gno`]: `// Package ${name} keeps a number and tells Kini whenever it changes.
+package ${name}
+
+import (
+	"strconv"
+
+	"${kini}"
+)
+
+var (
+	owner address
+	value int
+)
+
+func init(cur realm) { owner = cur.Previous().Address() }
+
+// Set changes the number. Articles about it change in the same transaction.
+func Set(cur realm, n int) {
+	if cur.Previous().Address() != owner {
+		panic("only the owner can do this")
+	}
+	value = n
+	kini.Record(cross(cur), "${fact}", strconv.Itoa(value))
+}
+
+// Render shows the number.
+func Render(_ string) string { return "# ${name}\\n\\n${fact}: " + strconv.Itoa(value) + "\\n" }
+`,
+    [`${name}_test.gno`]: `package ${name}
+
+import (
+	"testing"
+
+	"gno.land/p/nt/testutils/v0"
+	"gno.land/p/nt/uassert/v0"
+	"${kini}"
+)
+
+func TestSetReachesKini(cur realm, t *testing.T) {
+	owner = testutils.TestAddress("owner")
+	testing.SetRealm(testing.NewUserRealm(owner))
+	id := kini.PublishWithClaim(cross(cur), "About ${name}", "A first article.", "It is 7", "${path}:${fact}", "is", "7", 0)
+	Set(cross(cur), 7)
+	uassert.Equal(t, "TRUE", kini.Status(id, 1))
+	Set(cross(cur), 8)
+	uassert.Equal(t, "NO LONGER TRUE", kini.Status(id, 1))
+}
+`,
+  }
+}
+
+// users counts who called the realms of Kini, and who deployed code that names
+// them. The wallet of the team is marked, so nobody mistakes it for a user.
+const TEAM = ['g15qvlxrwtsh86nwj5rwzdyyqlaxnkcewnujlzlx']
+export function users(calls, deploys) {
+  const by = new Map()
+  for (const m of calls.flatMap(tx => tx.messages.map(x => ({ ...x.value, height: tx.block_height })))) {
+    if (!m.caller || !m.pkg_path?.startsWith('gno.land/r/nym-kiniapp001/')) continue
+    const u = by.get(m.caller) ?? { calls: 0, last: 0 }
+    by.set(m.caller, { calls: u.calls + 1, last: Math.max(u.last, m.height) })
+  }
+  const others = [...by].filter(([who]) => !TEAM.includes(who)).sort((a, b) => b[1].calls - a[1].calls)
+  const builds = [...new Set(deploys.flatMap(tx => tx.messages.map(m => m.value)).filter(v => v?.package && !TEAM.includes(v.creator)).map(v => v.package.path))]
+  const total = others.reduce((n, [, u]) => n + u.calls, 0)
+  return [`Outside addresses: ${others.length}, with ${total} direct calls`, `Realms by others that name Kini: ${builds.length}`, ...builds.map(b => `  ${clean(b)}`), ...others.slice(0, 50).map(([who, u]) => `  ${clean(who)}  ${u.calls} calls, last in block ${u.last}`),
+    `Calls by the team, which do not count: ${TEAM.reduce((n, who) => n + (by.get(who)?.calls ?? 0), 0)}`]
+}
+
+async function stats(net) {
+  const chain = netNamed(net), like = 'nym-kiniapp001'
+  const query = `{ c: getTransactions(where: { success: { eq: true }, block_height: { gt: ${chain.from} }, messages: { value: { MsgCall: { pkg_path: { like: "${like}" } } } } }) { block_height messages { value { ... on MsgCall { caller pkg_path } } } }
+    d: getTransactions(where: { success: { eq: true }, block_height: { gt: ${chain.from} }, messages: { value: { MsgAddPackage: { package: { files: { body: { like: "${like}" } } } } } } }) { messages { value { ... on MsgAddPackage { creator package { path } } } } } }`
+  const { data } = await (await fetch(chain.index, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ query }) })).json()
+  if (!data?.c || !data?.d) throw new Error('the transaction index did not answer')
+  return users(data.c, data.d)
 }
 
 // watch compares the claims with the last run, and looks for signs that the facts
@@ -97,7 +206,8 @@ export function message(news) {
 
 async function main([command, ...rest]) {
   const option = name => { const i = rest.indexOf(`--${name}`); return i < 0 ? undefined : rest.splice(i, 2)[1] }
-  const net = option('net'), stateFile = option('state'), hook = process.env.KINI_WEBHOOK
+  const flag = name => { const i = rest.indexOf(`--${name}`); return i >= 0 && !!rest.splice(i, 1) }
+  const fixing = flag('fix'), net = option('net'), stateFile = option('state'), hook = process.env.KINI_WEBHOOK
   const say = lines => { for (const l of lines) console.log(l.line); return lines.some(l => l.bad) ? 1 : 0 }
   if (command === 'watch') {
     let state = null
@@ -116,14 +226,37 @@ async function main([command, ...rest]) {
     console.log(JSON.stringify(found, null, 1))
     return 0
   }
+  if (command === 'stats') {
+    for (const l of await stats(net)) console.log(l)
+    return 0
+  }
+  if (command === 'new') {
+    const made = scaffold(rest[0] ?? '', rest[1]), dir = rest[0].split('/').filter(p => !/^v\d+$/.test(p)).at(-1)
+    if (existsSync(dir)) throw new Error(`${dir} exists already`)
+    mkdirSync(dir)
+    for (const [name, text] of Object.entries(made)) writeFileSync(`${dir}/${name}`, text)
+    console.log(`Made ${dir}: ${Object.keys(made).join(', ')}\nTest it with: gno test ./${dir}`)
+    return 0
+  }
   const files = rest.map(f => [f, readFileSync(f, 'utf8')])
   if (command === 'check' && files.length) return say(await check(files, net))
   if (command === 'verify' && files.length) return say(files.flatMap(([name, text]) => JSON.parse(text).map(p => {
     const wrong = verify(p)
     return { bad: !!wrong, line: wrong ? `${name}: block ${clean(p.header?.height)}: ${wrong}` : `${name}: in block ${clean(p.header.height)} of ${clean(p.header.chain_id)} at ${clean(p.header.time)}, hash ${clean(p.blockHash)}\n  ${readable(p.tx)}` }
   })).concat({ line: 'Compare the block hashes with a source you trust, such as another node or an explorer.' }))
-  if (command === 'lint' && files.length) return say(lint(files, await readFacts(netNamed(net), TRUSTED)))
-  console.log('Usage: kini check <files> | kini lint <files> | kini watch [--state file] [article numbers] | kini prove <article> | kini verify <files>\n       --net main or onyx chooses the chain')
+  if (command === 'lint' && files.length) {
+    const facts = await readFacts(netNamed(net), TRUSTED)
+    if (fixing) for (const f of files) {
+      const out = fix(f[1], facts)
+      if (!out.done.length) continue
+      writeFileSync(f[0], f[1] = out.text)
+      for (const l of out.done) console.log(`${f[0]}: fixed: ${l}`)
+    }
+    const code = say(lint(files, facts))
+    console.log(score(files, facts))
+    return code
+  }
+  console.log('Usage: kini check <files> | kini lint [--fix] <files> | kini new <realm path> <fact> | kini stats | kini watch [--state file] [article numbers] | kini prove <article> | kini verify <files>\n       --net main or onyx chooses the chain')
   return 2
 }
 

@@ -19,7 +19,7 @@ export default {
   'A conclusion. It holds while all of these hold:': 'Sebuah kesimpulan. Berlaku selama semua ini berlaku:', '(must not hold)': '(harus tidak berlaku)',
   'Claim {0}, removed by its author': 'Klaim {0}, dihapus penulisnya', 'True since block {0}, when it was written.': 'Benar sejak blok {0}, saat ditulis.',
   'True since block {0}.': 'Benar sejak blok {0}.', 'It stopped being true at block {0}, {1} blocks after it was written.': 'Berhenti benar di blok {0}, {1} blok setelah ditulis.',
-  'It was already wrong when it was written.': 'Sudah salah saat ditulis.', 'Read it again now': 'Baca ulang sekarang',
+  'It was not true when it was written.': 'Belum benar sejak ditulis.', 'Read it again now': 'Baca ulang sekarang',
   'This paragraph may no longer hold: {0}.': 'Paragraf ini mungkin tidak berlaku lagi: {0}.', 'claim {0} is {1}': 'klaim {0} {1}', 'removed': 'dihapus',
   // an article
   'Revision {0} (': 'Revisi {0} (', 'history': 'riwayat', '), by': '), oleh', 'Edit': 'Sunting', 'Feed': 'Feed', 'Reader notes': 'Catatan pembaca',
@@ -77,4 +77,15 @@ export default {
   'History of article {0}': 'Riwayat artikel {0}', 'Every change Kini announced, read from the transactions themselves, with the text of each version when the call can be read.': 'Setiap perubahan yang diumumkan Kini, dibaca dari transaksinya sendiri, dengan teks tiap versi kalau panggilannya bisa dibaca.',
   'Changed by a script or another realm': 'Diubah oleh skrip atau realm lain', 'Revision {0}, block {1}': 'Revisi {0}, blok {1}', 'What changed cannot be read here.': 'Isi perubahannya tidak bisa dibaca di sini.',
   'Revisions {0} are not in the index yet, or were missed.': 'Revisi {0} belum ada di indeks, atau terlewat.', 'The newest text found here differs from the text on chain.': 'Teks terbaru di sini berbeda dengan teks di chain.', 'Nothing found. The index may be behind the chain.': 'Tidak ada yang ditemukan. Indeks mungkin tertinggal dari chain.',
+  // what if, distance, changes
+  '✗ Not true': '✗ Tidak benar', 'not true': 'tidak benar',
+  'The value can fall by {0} and this still holds.': 'Nilainya bisa turun {0} dan ini tetap benar.', 'The value can rise by {0} and this still holds.': 'Nilainya bisa naik {0} dan ini tetap benar.',
+  'This would hold if the value fell by {0}.': 'Ini akan benar kalau nilainya turun {0}.', 'This would hold if the value rose by {0}.': 'Ini akan benar kalau nilainya naik {0}.',
+  '{0} went from {1} to {2}. Lowest {3}, highest {4}.': '{0} berubah dari {1} ke {2}. Terendah {3}, tertinggi {4}.', 'Lowest {0}, highest {1}, from block {2} to {3}.': 'Terendah {0}, tertinggi {1}, dari blok {2} sampai {3}.', 'from block {0}': 'sejak blok {0}', 'a claim turns at {0}': 'klaim berubah di {0}',
+  'What if it changed?': 'Bagaimana kalau berubah?', 'Try a value. This page works out what would break, with the rules of the realm. Nothing is sent.': 'Coba sebuah nilai. Halaman ini menghitung apa yang akan gugur, dengan aturan realm. Tidak ada yang dikirim.',
+  'Another value': 'Nilai lain', 'That is the value now.': 'Itu nilainya sekarang.', '{0} claims would change:': '{0} klaim akan berubah:', 'No claim would change.': 'Tidak ada klaim yang berubah.',
+  'Tell me on Telegram or Discord': 'Kabari saya di Telegram atau Discord', 'Through Bellcote, by another team. It tells you about every fact on Kini.': 'Lewat Bellcote, buatan tim lain. Anda dikabari tentang setiap fakta di Kini.', 'Link your chat first': 'Hubungkan dulu obrolan Anda',
+  'What changed': 'Yang berubah', 'Every moment at which a claim changed its status, read from the chain.': 'Setiap saat sebuah klaim berubah status, dibaca dari chain.', 'Nothing has changed yet.': 'Belum ada yang berubah.', 'They were true once': 'Dulu pernah benar',
+  'Block {0}': 'Blok {0}', 'True for {0} blocks, until block {1}.': 'Benar selama {0} blok, sampai blok {1}.', 'Read it to me': 'Bacakan',
+  'Template': 'Contoh', 'Start from an empty page': 'Mulai dari halaman kosong', 'Terms that my realm follows': 'Ketentuan yang dipatuhi realm saya', 'Documentation with a number in it': 'Dokumentasi yang memuat angka', 'A reason for a proposal': 'Alasan sebuah usulan', 'A goal that should become true': 'Target yang ingin dicapai',
 }
