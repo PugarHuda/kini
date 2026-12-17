@@ -45,6 +45,7 @@ summary{cursor:pointer}pre{overflow-x:auto;padding:.75rem;background:var(--paper
 .write{display:grid;gap:1rem}.write label{display:grid;gap:.3rem;font-size:.9375rem}
 .write input,.write textarea,.write select{font:inherit;width:100%;padding:.5rem .65rem;color:inherit;background:var(--paper);border:1px solid var(--soft);border-radius:4px}
 .write button{justify-self:start;background:var(--ink);color:var(--sheet)}
+.changed{display:block;font-weight:400;font-size:.8125rem;color:var(--old)}.notice{border-left:3px solid var(--old);padding:.25rem 0 .25rem .9rem}
 .fresh del{animation:strike .5s ease-out}.fresh ins{animation:show .4s .4s backwards}
 @keyframes strike{from{background-size:0 .14em}}@keyframes show{from{opacity:0}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
@@ -213,7 +214,7 @@ function again(key) {
 function claimRow(c, before) {
   const [kind] = KIND[c.status] ?? KIND['NO DATA']
   const row = (...about) => el('li', { id: `c-${c.n}`, className: kind + (before && before !== c.status ? ' fresh' : '') },
-    el('p', { className: 'mark' }, verdictOf(c)), el('div', {}, said(c), ...about))
+    el('p', { className: 'mark' }, verdictOf(c), before && before !== c.status ? ui('span', { className: 'changed' }, 'changed') : null), el('div', {}, said(c), ...about))
   if (c.until) return row(el('p', { className: 'note' }, say('Holds until {0}.', new Date(c.until).toLocaleString(lang, { dateStyle: 'long', timeStyle: 'short' }))))
   if (c.restsOn) return row(ui('p', { className: 'note' }, 'A conclusion. It holds while all of these hold:'),
     el('ul', { className: 'note' }, ...c.restsOn.map(p => el('li', {}, p.status
@@ -925,7 +926,7 @@ function article(a) {
   document.title = `${a.title} · Kini`
   const body = el('div', {}, ...told(a, before))
   return [el('p', { className: 'print' }, `Kini, ${net.name}, article ${a.id}, revision ${a.revision}. ${tally(a.claims)}. ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC`),
-    el('h1', {}, a.title), seen && turned.length ? el('p', { className: 'panel' }, say('Since your last visit on {0}, {1} changed. They are marked.', new Date(seen.at).toLocaleDateString(lang, { dateStyle: 'medium' }), turned.map(c => `${tr('claim')} ${c.n}`).join(', '))) : null, body, replay(a, body),
+    el('h1', {}, a.title), seen && turned.length ? el('p', { className: 'notice' }, say('Since your last visit on {0}, claims that changed: {1}.', new Date(seen.at).toLocaleDateString(lang, { dateStyle: 'medium' }), turned.map(c => c.n).join(', '))) : null, body, replay(a, body),
     a.claims.some(c => c.fact?.startsWith(SANDBOX())) ? sandbox() : null,
     el('p', { className: 'meta' }, say('Revision {0} (', a.revision), el('a', { href: `#h/${a.id}` }, tr('history')), tr('), by '), who(a.author), ...(a.editors ?? []).flatMap(x => [', ', who(x)])),
     el('p', { className: 'row' }, follow(a), aloud(a), ui('a', { href: `#e/${a.id}` }, 'Edit'), el('a', { href: `api/feed?${new URLSearchParams(query ? { net: query, a: a.id } : { a: a.id })}` }, 'Feed'), link(`${at('notes')}:${a.id}`, tr('Reader notes'))),

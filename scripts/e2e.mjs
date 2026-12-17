@@ -77,7 +77,7 @@ check(/@nym-kiniapp001/.test(await page.locator('main').textContent()), 'the aut
 // A reader who comes back sees which claims changed since their last visit.
 await page.evaluate(() => localStorage.setItem('seen https://rpc.gno.land 8', JSON.stringify({ status: { 1: 'NO LONGER TRUE', 2: 'UNSUPPORTED' }, at: Date.now() - 86400000 })))
 await heading('#8')
-check(/(Since your last visit|Sejak kunjunganmu terakhir).*(claim|klaim) 1/.test(await page.locator('main').textContent()) && await page.locator('main li.fresh').count() > 0, 'a returning reader sees what changed since their visit')
+check(/(Since your last visit|Sejak kunjunganmu terakhir).*: 1, 2\./.test(await page.locator('main').textContent()) && await page.locator('main li.fresh').count() > 0, 'a returning reader sees what changed since their visit')
 
 // The search on the front page reads the claims, not only the titles.
 await heading('#')
