@@ -80,6 +80,12 @@ const onChain = [
 const found = text => suggest(text, onChain).map(s => s.fact ? [s.fact.split(':')[1], s.op, s.want, s.holds] : null)
 assert.deepEqual(found('The chain is secured by at least 20 validators.'), [['validators', 'at-least', '20', false]])
 assert.deepEqual(found('More than 100 names are registered.'), [['registered-names', 'at-least', '101', true]])
+// units: ugnot is compared in GNOT, and a currency is never compared with a bare number
+const priced = text => suggest(text, [{ id: 20, key: 'gno.land/r/nym-kiniapp001/govern/v0:validator-fee', value: '20' }, { id: 21, key: 'gno.land/r/nym-kiniapp001/cafe/v0:coffee-price', value: '25000' }]).map(s => s.fact ? [s.want, s.holds] : null)
+assert.deepEqual(priced('Registering a validator costs 20000000 ugnot.'), [['20', true]])
+assert.deepEqual(priced('Registering a validator costs 1500000 ugnot.'), [['1.5', false]])
+assert.deepEqual(priced('A coffee at Cafe Kini costs 3 GNOT.'), [null])
+assert.deepEqual(priced('A coffee costs 25000.'), [['25000', true]])
 assert.deepEqual(found('A swap through the router costs a fee of 0.15%.'), [['router-fee-bps', 'is', '15', true]])
 assert.deepEqual(found('Each T1 member has 3 votes. Each T2 member has 1 vote.'), [['t1-votes', 'is', '3', true], ['t2-votes', 'is', '1', false]])
 assert.deepEqual(found('You cannot register a username yet.'), [['names-open', 'is', 'no', false]])
