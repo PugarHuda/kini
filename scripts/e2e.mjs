@@ -4,20 +4,24 @@
 // nothing, and the tools that need no wallet must answer as a reader would see.
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
-import { extname, join, normalize } from 'node:path'
+import { extname, join, resolve, sep } from 'node:path'
 import { chromium } from 'playwright'
 
-const root = join(import.meta.dirname, '..', 'web')
+const root = resolve(import.meta.dirname, '..', 'web')
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain' }
 let base = process.argv[2], server
 if (!base) {
   server = createServer(async (req, res) => {
-    const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^([/\\])+/, '') || 'index.html'
-    let body
-    try { body = await readFile(join(root, path)) } catch { return res.writeHead(404).end() }
-    res.writeHead(200, { 'content-type': TYPES[extname(path)] ?? 'application/octet-stream' }).end(body)
-  }).listen(0)
-  base = `http://localhost:${server.address().port}/index.html`
+    let body, file
+    try {
+      file = resolve(root, '.' + sep + (decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^[/\\]+/, '') || 'index.html'))
+      if (!file.startsWith(root + sep)) throw new Error('outside web/')
+      body = await readFile(file)
+    } catch { return res.writeHead(404).end() }
+    res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' }).end(body)
+  })
+  await new Promise(ok => server.listen(0, '127.0.0.1', ok))
+  base = `http://127.0.0.1:${server.address().port}/index.html`
 }
 
 const browser = await chromium.launch(process.env.CHANNEL ? { channel: process.env.CHANNEL } : {}) // CHANNEL=chrome uses an installed Chrome
