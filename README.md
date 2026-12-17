@@ -205,6 +205,18 @@ claude mcp add --transport http kini https://kini-live.vercel.app/api/mcp
 
 The assistant can then look up a claim about gno.land before it repeats it, or pass a whole text to `check_text`. The server only reads and needs no account.
 
+## How it differs
+
+| | Checks a sentence against | Says when it stops being true | Who decides |
+|---|---|---|---|
+| **Kini** | Data on gno.land, at the moment of reading | Yes, by itself, and keeps the moment it changed | The chain |
+| Docs tied to code, such as Swimm | The source code it quotes | When the quoted code changes, in CI | A person updates the doc |
+| "Last updated" dates on docs pages | Nothing | No: it only says when someone last edited | A person |
+| Fact checks published as ClaimReview | What a reviewer found | No: a verdict holds from the day it is written | The reviewer |
+| Almanac on gno.land | (It is a source, not a checker: keepers post readings from outside the chain) | | Its keepers |
+
+Kini and Almanac fit together: `neighbours` reads the Rhine level from Almanac, so a claim can rest on it.
+
 ## Why Gno
 
 - The article, the check and the data live in one program. Realms call each other directly, so a price change and its effect on an article are one atomic step, with no indexer and no oracle.
@@ -259,13 +271,14 @@ scripts/test.sh            # lint and test; pools and lamp need packages from th
 npm ci --prefix web        # only for the preview pictures
 node web/lib/check.mjs     # check the web parts
 node cli/check.mjs         # check the command line tool
+node scripts/e2e.mjs       # the site in a real browser (needs playwright)
 gnodev local               # run it at http://127.0.0.1:8888
 KEY=... CHAIN=dev REMOTE=127.0.0.1:26657 scripts/seed.sh   # add the sample articles
 ```
 
 Open `web/index.html?net=local` through any static file server to read the local chain.
 
-To deploy, see `scripts/deploy.sh`. It needs a registered name, which anyone can get: [![Kini](https://kini-live.vercel.app/api/badge?a=6&c=2)](https://kini-live.vercel.app/#6)
+To keep it running, or to take it over, see [SUCCESSION.md](SUCCESSION.md). To deploy, see `scripts/deploy.sh`. It needs a registered name, which anyone can get: [![Kini](https://kini-live.vercel.app/api/badge?a=6&c=2)](https://kini-live.vercel.app/#6)
 
 ## Licence
 
