@@ -17,6 +17,7 @@ You do not have to trust this file: `npx github:PugarHuda/kini prove 8 > proof.j
 | The sandbox number set to 11: claim 8.1 breaks, conclusion 8.2 falls, a paragraph is struck out | 2329645 | `8ZA8iAfYiWmy37SorF+mw1HIN3S38mGLZK48XcseUm4=` |
 | Set back to 7 | 2329647 | `Edpr9ijdSP2ovVr+Yipp/jH6dZdDPg+jJ5ElBzJVKak=` |
 | Another team's bot, `g1wwry3knapmtxucw9lsq8skq6t6wv28u9mytldk`, ran Lamplighter job 5 and was paid 0.04 GNOT. It refreshed `wrapped-gnot`, 117 blocks after we funded the job | 2329766 | `3BTexLjpnrQQ4OCJtojZ2TPDIT/Fq1QnwDl6nYoFtP4=` |
+| The same bot ran it again 12 hours later, and this time the data had moved: `registered-names` went from 181 to 183, and the claims that rest on it were judged by the new number. Nobody on the Kini side sent anything | 2340783 | `BPeYkODvYVBFvKBBwxsMRWyuNg95koCUGPW9LHuBNeI=` |
 
 To watch the sandbox number change without a wallet, open [article 8](https://kini-live.vercel.app/#8) and press Play, or read it as it stood in [block 2329645](https://gno.land/r/nym-kiniapp001/kini/v0:a/8?at=2329645).
 
@@ -80,7 +81,7 @@ All three wallets are ours, so this shows the mechanism, not a real dispute.
 |---|---|---|
 | Lamplighter job 18 run by `g1wwry3knapmtxucw9lsq8skq6t6wv28u9mytldk`, which refreshed `wrapped-gnot` | 1892803 | `nsiuIVhaWRqKp8etgii77ef9bKlZdzrEWI42twGQxMY=` |
 
-Nobody on the Kini side sent anything. The bot skips runs that need more than about 24 million gas. We measured every fact, and only two fit: registered names and wrapped GNOT, at about 20 million. Those change every day, and the lamp refreshes only them since then. `lamp/v6` on the testnet is that version.
+Nobody on the Kini side sent anything. On the testnet the bot skipped runs that needed more than about 24 million gas. On mainnet it ran one of 24.4 million, with a limit of 30 million. We measured every fact, and only two fit: registered names and wrapped GNOT, at about 20 million. Those change every day, and the lamp refreshes only them since then. `lamp/v6` on the testnet is that version.
 
 ## Three people report a number from outside the chain, and the median wins (`panel`, on `v3`)
 
