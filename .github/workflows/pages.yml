@@ -21,5 +21,12 @@ jobs:
       - run: mkdir site && cp -r web/index.html web/lib web/sw.js web/embed.js web/icon.svg web/icon.png web/manifest.webmanifest web/llms.txt site/
       - uses: actions/upload-pages-artifact@v5
         with: { path: site }
+      # The new artifact is sometimes not listed yet. Rerunning the workflow does not
+      # help, because it uploads a second artifact of the same name; wait and try again.
       - id: deploy
+        uses: actions/deploy-pages@v5
+        continue-on-error: true
+      - if: steps.deploy.outcome == 'failure'
+        run: sleep 30
+      - if: steps.deploy.outcome == 'failure'
         uses: actions/deploy-pages@v5
