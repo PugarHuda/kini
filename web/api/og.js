@@ -1,7 +1,7 @@
 // GET /api/og?a=7: the preview picture of a shared link, with the title and the
 // status. If anything goes wrong it falls back to a plain picture in og/.
 import { ImageResponse } from '@vercel/og'
-import { id, netOf, read } from '../lib/chain.js'
+import { id, netOf, read, TEAM } from '../lib/chain.js'
 import { wordFor } from '../lib/story.js'
 import { verdict } from './badge.js'
 
@@ -20,7 +20,7 @@ export function picture(article) {
     box({ width: 1032, height: 510, margin: '60px 72px', flexDirection: 'column', justifyContent: 'space-between' },
       box({ justifyContent: 'space-between', fontSize: 40 }, box({ alignItems: 'center', fontWeight: 700 }, { type: 'img', props: { src: LOGO, width: 50, height: 52, style: { marginRight: 20 } } }, 'Kini'), box({ color: tint }, text)),
       box({ fontSize: article.title.length > 60 ? 58 : 72, lineHeight: 1.15 }, article.title),
-      box({ flexDirection: 'column' }, ...claims)))
+      box({ flexDirection: 'column' }, ...claims, article.author === TEAM ? null : box({ fontSize: 24, color: '#9aa8c0', marginTop: 16 }, `By ${article.author.slice(0, 12)}…, not by Kini`))))
 }
 
 export async function GET(request) {

@@ -32,7 +32,8 @@ assert.deepEqual(changesOf(fact), [{ fact: 'p:n', factID: 7, from: '1', to: '2',
 assert.deepEqual(changesOf({ ...fact, history: fact.history.slice(0, 1) }), [])
 
 assert.equal(plain({ body: '{{a:b}} and {{c:d}}', live: [{ fact: 'a:b', value: '$&' }] }), '$& and (not reported yet)')
-const r = reviews({ title: 'T', author: 'g1x', claims }, 'https://x', '2026-12-16T01:02:03Z')
+const r = reviews({ title: 'T', author: TEAM, claims }, 'https://x', '2026-12-16T01:02:03Z')
+assert.deepEqual(reviews({ title: 'T', author: 'g1x', claims }, 'https://x', '2026-12-16T01:02:03Z'), []) // strangers get no review signed by Kini
 assert.deepEqual(r.map(x => [x.claimReviewed, x.reviewRating.ratingValue]), [['a\nb', 5], ['d', 1]])
 for (const [q, want] of [['12', 12], ['0', 0], ['1x', 0], ['-1', 0], ['', 0]]) assert.equal(id(new URL(`https://x/?a=${q}`), 'a'), want)
 

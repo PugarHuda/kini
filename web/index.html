@@ -78,7 +78,8 @@ const NETS = {
 }
 const DEFAULT_NET = 'main' // also in lib/chain.js
 const asked = new URLSearchParams(location.search).get('net')
-const query = Object.hasOwn(NETS, asked ?? '') ? asked : null // only a known name gets any further
+const nearby = ['localhost', '127.0.0.1'].includes(location.hostname)
+const query = Object.hasOwn(NETS, asked ?? '') && (asked !== 'local' || nearby) ? asked : null // only a known name gets any further, and a local node only from a local page
 const net = NETS[query ?? DEFAULT_NET]
 const at = name => `/r/nym-kiniapp001/${name}/${net.v}`
 const REALM = at('kini')
@@ -139,7 +140,12 @@ const range = want => want.replace('..', ` ${tr('and')} `)
 function link(href, text) {
   const ok = /^(https?:\/\/|\/(?!\/))/.test(href), here = href.startsWith(`${REALM}:a/`) && href.slice(REALM.length + 3)
   if (here && /^\d+$/.test(here)) return el('a', { href: `#${here}` }, text) // another article opens on this site
-  return ok ? el('a', { href: href[0] === '/' ? net.web + href : href }, text) : text
+  if (!ok) return text
+  if (href[0] === '/') return el('a', { href: net.web + href }, text)
+  // anybody can publish, so a link out says where it goes before it is clicked
+  const host = new URL(href).hostname
+  const a = el('a', { href, rel: 'nofollow ugc noopener noreferrer' }, text)
+  return /(^|\.)gno\.land$/.test(host) ? a : el('span', {}, a, el('span', { className: 'note' }, ` (${host})`))
 }
 
 // prose shows paragraphs, [links](url), **bold** and {{fact key}}, which is the

@@ -30,7 +30,22 @@ export function id(url, name) {
   return /^[1-9]\d{0,8}$/.test(s) ? Number(s) : 0
 }
 
+// A warm server answers from memory for a few seconds, so a link with junk
+// added to beat the CDN cannot turn into dozens of calls to the public node.
+// ponytail: per instance only; a shared cache if one instance is not enough.
+const recent = new Map(), times = new Map(), FRESH = 15000
+
 export async function read(net, path, name) {
+  const key = `${net.rpc} ${realm(net, name)}:${path}`, hit = recent.get(key)
+  if (hit && Date.now() - hit.at < FRESH) return structuredClone(await hit.answer)
+  if (recent.size > 500) recent.clear()
+  const answer = fresh(net, path, name)
+  recent.set(key, { at: Date.now(), answer })
+  answer.catch(() => recent.delete(key))
+  return structuredClone(await answer)
+}
+
+async function fresh(net, path, name) {
   const data = '0x' + Buffer.from(`gno.land${realm(net, name)}:${path}`).toString('hex')
   const res = await fetch(`${net.rpc}/abci_query?path=%22vm/qrender%22&data=${data}`, { signal: AbortSignal.timeout(8000) })
   const out = (await res.json()).result?.response?.ResponseBase
@@ -50,8 +65,13 @@ export async function readIndex(net, get = read) {
 }
 
 export async function blockTime(net, height) {
-  const res = await fetch(`${net.rpc}/block?height=${Number(height)}`, { signal: AbortSignal.timeout(8000) })
-  return (await res.json()).result.block.header.time
+  const key = `${net.rpc} ${Number(height)}` // the time of a block never changes
+  if (!times.has(key)) {
+    const res = await fetch(`${net.rpc}/block?height=${Number(height)}`, { signal: AbortSignal.timeout(8000) })
+    if (times.size > 2000) times.clear()
+    times.set(key, (await res.json()).result.block.header.time)
+  }
+  return times.get(key)
 }
 
 // plain is the text of an article with every {{fact key}} replaced by its value,
