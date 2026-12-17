@@ -782,6 +782,8 @@ function replay(a, body) {
     label.textContent = `Block ${steps[i]}…`
     try {
       const then = await read(`json/${a.id}?at=${steps[i]}`)
+      // the past comes without flips; without them a claim that held once reads "not true"
+      then.claims = then.claims.map(t => ({ ...t, flips: (a.claims.find(c => c.n === t.n)?.flips ?? []).filter(([h]) => h <= steps[i]) }))
       if (mine !== asked) return
       body.classList.add('then')
       body.replaceChildren(...told(then))
